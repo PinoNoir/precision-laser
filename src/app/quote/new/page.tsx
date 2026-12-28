@@ -12,7 +12,7 @@ export default function NewQuotePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-950 font-mono text-xs text-slate-400">
+        <div className="flex min-h-screen items-center justify-center bg-background font-mono text-xs text-muted-foreground">
           Loading Precision Laser Workbench...
         </div>
       }

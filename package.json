@@ -11,13 +11,19 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "dxf-parser": "^1.1.2",
     "konva": "^10.14.0",
+    "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "opentype.js": "^2.0.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-konva": "^19.3.2"
+    "react-konva": "^19.3.2",
+    "shadcn": "^4.24.1",
+    "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

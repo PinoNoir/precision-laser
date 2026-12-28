@@ -1,8 +1,18 @@
 'use client';
 
 import type { KonvaEventObject } from 'konva/lib/Node';
+import {
+  Grid3X3,
+  Maximize2,
+  Ruler,
+  SquareDashed,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, Group, Layer, Line, Path, Rect, Shape, Stage, Text } from 'react-konva';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { suggestOperationForLayer } from '@/lib/laser/dxfParser';
 import {
   LIGHTBURN_COLORS,
@@ -196,7 +206,6 @@ export default function DxfPreviewCanvas({
     const maxWorldY = Math.ceil((stageSize.height - offset.y) / pxPerUnit / majorStep) * majorStep;
 
     const lines: { key: string; points: number[]; major: boolean }[] = [];
-    // Cap total grid lines for smooth performance even when zoomed far out
     const stepX = (maxWorldX - minWorldX) / majorStep > 80 ? majorStep * 5 : majorStep;
     const stepY = (maxWorldY - minWorldY) / majorStep > 80 ? majorStep * 5 : majorStep;
 
@@ -226,7 +235,6 @@ export default function DxfPreviewCanvas({
     const op = layerMapping[ent.layer] ?? suggestOperationForLayer(ent.layer);
     const isFlagged = dfmFlaggedIds.has(ent.id);
 
-    // Visual styling for Realistic Material Preview vs LightBurn Toolpath Mode
     let stroke = isFlagged ? '#F59E0B' : LIGHTBURN_COLORS[op];
     let fill: string | undefined = undefined;
     const dash: number[] | undefined =
@@ -238,10 +246,10 @@ export default function DxfPreviewCanvas({
       if (op === 'ignore') return null;
       if (isMarine && ent.id === 'panel_perimeter') {
         fill = material.previewSurfaceHex;
-        stroke = isFlagged ? '#F59E0B' : '#475569';
+        stroke = isFlagged ? '#F59E0B' : '#52525B';
       } else if (isMarine && (ent.layer === 'CUTOUTS' || ent.layer === 'MOUNTING_HOLES')) {
-        fill = '#020617';
-        stroke = isFlagged ? '#F59E0B' : '#334155';
+        fill = '#09090B';
+        stroke = isFlagged ? '#F59E0B' : '#3F3F46';
       } else if (op === 'engrave') {
         fill = isMarine && backlight ? backlight.fill : material.previewEngraveHex;
         stroke = fill;
@@ -250,12 +258,11 @@ export default function DxfPreviewCanvas({
           shadowBlur = 12;
         }
       } else if (op === 'cut') {
-        stroke = isFlagged ? '#F59E0B' : '#64748B';
+        stroke = isFlagged ? '#F59E0B' : '#71717A';
       } else {
         stroke = '#38BDF8';
       }
     } else {
-      // Toolpath mode: strict LightBurn colors
       if (op === 'engrave') {
         fill = isFlagged ? '#F59E0B' : LIGHTBURN_COLORS.engrave;
         stroke = fill;
@@ -395,131 +402,127 @@ export default function DxfPreviewCanvas({
 
   // Ruler measurement readout
   const rulerDistRaw =
-    rulerStart && rulerEnd ? Math.hypot(rulerEnd.x - rulerStart.x, rulerEnd.y - rulerStart.y) : null;
+    rulerStart && rulerEnd
+      ? Math.hypot(rulerEnd.x - rulerStart.x, rulerEnd.y - rulerStart.y)
+      : null;
   const rulerDistIn = rulerDistRaw !== null ? toInches(rulerDistRaw, doc.unit) : null;
   const rulerDistMm = rulerDistIn !== null ? rulerDistIn * MM_PER_INCH : null;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10">
       {/* Canvas Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/80 px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant={showGrid ? 'default' : 'outline'}
             onClick={() => setShowGrid((v) => !v)}
-            className={`rounded px-2.5 py-1 font-mono transition ${
-              showGrid
-                ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
-            }`}
+            className="font-mono"
           >
-            Grid: {showGrid ? 'ON' : 'OFF'}
-          </button>
+            <Grid3X3 className="size-3" />
+            Grid
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant={showBedOutline ? 'secondary' : 'outline'}
             onClick={() => setShowBedOutline((v) => !v)}
-            className={`rounded px-2.5 py-1 font-mono transition ${
-              showBedOutline
-                ? 'bg-slate-800 text-slate-200 border border-slate-700'
-                : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
-            }`}
+            className="font-mono"
           >
-            Bed: {bed.id.replace('_', ' ')}
-          </button>
+            <SquareDashed className="size-3" />
+            {bed.id.replace('_', ' ')}
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant={rulerActive ? 'default' : 'outline'}
             onClick={() => {
               setRulerActive((v) => !v);
               setRulerStart(null);
               setRulerEnd(null);
             }}
-            className={`rounded px-2.5 py-1 font-mono transition ${
-              rulerActive
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/50'
-                : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
-            }`}
+            className="font-mono"
           >
-            {rulerActive ? 'Ruler: Click 2 Pts' : 'Ruler'}
-          </button>
+            <Ruler className="size-3" />
+            {rulerActive ? 'Click 2 Pts' : 'Ruler'}
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="outline"
             onClick={fitToView}
-            className="rounded border border-slate-800 bg-slate-900 px-2.5 py-1 font-mono text-slate-300 hover:bg-slate-800"
+            className="font-mono"
           >
-            Zoom Fit
-          </button>
-          <button
+            <Maximize2 className="size-3" />
+            Fit
+          </Button>
+          <Button
             type="button"
+            size="icon-xs"
+            variant="outline"
             onClick={() => setViewport(Math.max(0.15, pxPerUnit * 0.8), offset)}
-            className="rounded border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-slate-300 hover:bg-slate-800"
             aria-label="Zoom out"
           >
-            -
-          </button>
-          <button
+            <ZoomOut className="size-3" />
+          </Button>
+          <Button
             type="button"
+            size="icon-xs"
+            variant="outline"
             onClick={() => setViewport(Math.min(1200, pxPerUnit * 1.25), offset)}
-            className="rounded border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-slate-300 hover:bg-slate-800"
             aria-label="Zoom in"
           >
-            +
-          </button>
+            <ZoomIn className="size-3" />
+          </Button>
         </div>
 
         <div className="flex items-center gap-2">
           {/* Preview mode toggle */}
-          <div className="flex overflow-hidden rounded border border-slate-800 bg-slate-900 font-mono">
-            <button
+          <div className="flex items-center gap-1 rounded-md bg-muted p-0.5">
+            <Button
               type="button"
+              size="xs"
+              variant={previewMode === 'toolpath' ? 'secondary' : 'ghost'}
               onClick={() => onPreviewModeChange('toolpath')}
-              className={`px-2.5 py-1 transition ${
-                previewMode === 'toolpath'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              className="h-6 font-mono text-[11px]"
             >
               LightBurn
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="xs"
+              variant={previewMode === 'realistic' ? 'secondary' : 'ghost'}
               onClick={() => onPreviewModeChange('realistic')}
-              className={`px-2.5 py-1 transition ${
-                previewMode === 'realistic'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              className="h-6 font-mono text-[11px]"
             >
               Material
-            </button>
+            </Button>
           </div>
 
           {/* Quick in | mm toggle */}
-          <div className="flex overflow-hidden rounded border border-slate-800 bg-slate-900 font-mono">
-            <button
+          <div className="flex items-center gap-0.5 rounded-md bg-muted p-0.5">
+            <Button
               type="button"
+              size="xs"
+              variant={doc.unit === 'in' ? 'default' : 'ghost'}
               onClick={() => onUnitChange('in')}
-              className={`px-2 py-1 transition ${
-                doc.unit === 'in'
-                  ? 'bg-sky-500 text-slate-950 font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              className="h-6 px-2 font-mono text-[11px]"
             >
               in
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="xs"
+              variant={doc.unit === 'mm' ? 'default' : 'ghost'}
               onClick={() => onUnitChange('mm')}
-              className={`px-2 py-1 transition ${
-                doc.unit === 'mm'
-                  ? 'bg-sky-500 text-slate-950 font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              className="h-6 px-2 font-mono text-[11px]"
             >
               mm
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -528,7 +531,7 @@ export default function DxfPreviewCanvas({
       <div
         ref={containerRef}
         className={`relative flex-1 min-h-[420px] select-none ${
-          isRealistic ? 'bg-slate-950' : 'bg-slate-50'
+          isRealistic ? 'bg-zinc-950' : 'bg-zinc-50'
         } ${rulerActive ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
       >
         <Stage
@@ -554,11 +557,11 @@ export default function DxfPreviewCanvas({
                 stroke={
                   gl.major
                     ? isRealistic
-                      ? '#334155'
-                      : '#94A3B8'
+                      ? '#3F3F46'
+                      : '#A1A1AA'
                     : isRealistic
-                      ? '#1E293B'
-                      : '#E2E8F0'
+                      ? '#18181B'
+                      : '#E4E4E7'
                 }
                 strokeWidth={(gl.major ? 1.2 : 0.75) / pxPerUnit}
               />
@@ -628,44 +631,45 @@ export default function DxfPreviewCanvas({
         </Stage>
 
         {/* Bottom-left Legend & Mirror indicator */}
-        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-800/90 bg-slate-950/90 px-3 py-1.5 font-mono text-[11px] text-slate-300 backdrop-blur">
+        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-md bg-card/95 px-3 py-1.5 font-mono text-[11px] text-foreground ring-1 ring-foreground/10 backdrop-blur">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#FF0000]" />
+            <span className="size-2.5 rounded-full bg-[#FF0000]" />
             Cut (#FF0000)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-slate-500 bg-black" />
+            <span className="size-2.5 rounded-full border border-muted-foreground bg-black" />
             Engrave (#000000)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#0000FF]" />
+            <span className="size-2.5 rounded-full bg-[#0000FF]" />
             Score (#0000FF)
           </span>
           {mirrorPreview && (
-            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-300">
+            <Badge variant="secondary" className="h-4 font-mono text-[10px] text-amber-300">
               MIRRORED (REVERSE ENGRAVE)
-            </span>
+            </Badge>
           )}
         </div>
 
         {/* Ruler Readout Overlay */}
         {rulerActive && (
-          <div className="absolute top-3 left-3 rounded-lg border border-cyan-500/40 bg-slate-950/95 px-3 py-2 font-mono text-xs text-cyan-200 shadow-lg">
+          <div className="absolute top-3 left-3 rounded-2xl bg-card/95 px-3 py-2 font-mono text-xs text-foreground shadow-lg ring-1 ring-primary/40">
             {rulerDistIn !== null && rulerDistMm !== null ? (
               <div className="flex items-center gap-3">
-                <span className="tabular-nums font-semibold">
+                <span className="tabular-nums font-semibold text-primary">
                   {rulerDistIn.toFixed(3)}&quot; ({rulerDistMm.toFixed(2)} mm)
                 </span>
-                <button
+                <Button
                   type="button"
+                  size="xs"
+                  variant="secondary"
                   onClick={() => {
                     setRulerStart(null);
                     setRulerEnd(null);
                   }}
-                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
                 >
                   Clear
-                </button>
+                </Button>
               </div>
             ) : rulerStart ? (
               <span>Click second point to measure distance...</span>

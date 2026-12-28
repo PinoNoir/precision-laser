@@ -1,5 +1,14 @@
 'use client';
 
+import { Layers } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { LIGHTBURN_COLORS, OPERATION_LABELS } from '@/lib/laser/machineConfig';
 import type { LaserOperation, LayerMapping, LayerSummary } from '@/lib/laser/types';
 
@@ -18,19 +27,22 @@ export default function LayerMapPanel({
 }: LayerMapPanelProps) {
   if (layers.length === 0) {
     return (
-      <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3 text-xs text-slate-400">
+      <div className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
         No CAD layers found in this file.
       </div>
     );
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <h3 className="flex items-center gap-1.5 font-heading text-xs font-semibold uppercase tracking-wider text-foreground">
+          <Layers className="size-3.5 text-primary" />
           Layer-to-Operation Mapping
         </h3>
-        <span className="font-mono text-[11px] text-slate-500">{layers.length} layers</span>
+        <Badge variant="secondary" className="font-mono text-[10px]">
+          {layers.length} layers
+        </Badge>
       </div>
 
       <div className="space-y-1.5">
@@ -41,35 +53,48 @@ export default function LayerMapPanel({
           return (
             <div
               key={layer.name}
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2"
+              className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/25 px-3 py-2"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"
+                    className="size-2.5 shrink-0 rounded-full ring-1 ring-foreground/25"
                     style={{ backgroundColor: swatch }}
                   />
-                  <span className="truncate font-mono text-xs font-medium text-slate-100">
+                  <span className="truncate font-mono text-xs font-medium text-foreground">
                     {layer.name}
                   </span>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                  <Badge variant="outline" className="h-4 px-1.5 font-mono text-[10px]">
                     {layer.entityCount}
-                  </span>
+                  </Badge>
                 </div>
               </div>
 
-              <select
+              <Select
                 value={currentOp}
-                onChange={(e) => onChange(layer.name, e.target.value as LaserOperation)}
-                aria-label={`Operation for layer ${layer.name}`}
-                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
+                onValueChange={(val) => {
+                  if (val) onChange(layer.name, val as LaserOperation);
+                }}
               >
-                {OPERATIONS.map((op) => (
-                  <option key={op} value={op}>
-                    {OPERATION_LABELS[op]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  size="sm"
+                  aria-label={`Operation for layer ${layer.name}`}
+                  className="w-[188px] text-xs"
+                >
+                  <SelectValue>{OPERATION_LABELS[currentOp]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {OPERATIONS.map((op) => (
+                    <SelectItem key={op} value={op} className="text-xs">
+                      <span
+                        className="size-2 rounded-full ring-1 ring-foreground/20"
+                        style={{ backgroundColor: LIGHTBURN_COLORS[op] }}
+                      />
+                      {OPERATION_LABELS[op]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           );
         })}

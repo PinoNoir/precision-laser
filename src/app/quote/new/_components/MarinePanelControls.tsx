@@ -1,8 +1,21 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import {
   MARINE_ICON_LIBRARY,
   MOUNTING_HOLE_PRESETS,
+  getMarineIcon,
 } from '@/lib/laser/marineComponents';
 import { layoutMarinePanelGrid } from '@/lib/laser/marinePanelBuilder';
 import type { MarinePanelConfig } from '@/lib/laser/types';
@@ -13,6 +26,12 @@ interface MarinePanelControlsProps {
 }
 
 const SWITCH_COUNTS: Array<4 | 6 | 8 | 12> = [4, 6, 8, 12];
+
+const ASSEMBLY_LABELS: Record<MarinePanelConfig['assemblyOption'], string> = {
+  bare_panel: 'Bare Cut & Engraved Panel',
+  bare_with_led: 'Bare Panel + Waterproof 12V LED Kit (+$35)',
+  request_prewired: 'Request Pre-Wired Switch Kit (Manual Quote)',
+};
 
 export default function MarinePanelControls({ config, onChange }: MarinePanelControlsProps) {
   const updateGrid = (partial: Partial<MarinePanelConfig>) => {
@@ -29,119 +48,124 @@ export default function MarinePanelControls({ config, onChange }: MarinePanelCon
   const updateSwitchMeta = (switchId: string, patch: { label?: string; iconId?: string }) => {
     onChange({
       ...config,
-      components: config.components.map((c) =>
-        c.id === switchId ? { ...c, ...patch } : c
-      ),
+      components: config.components.map((c) => (c.id === switchId ? { ...c, ...patch } : c)),
     });
   };
 
   const rockerSwitches = config.components.filter((c) => c.type === 'carling_rocker');
+  const activeScrewLabel =
+    Math.abs(config.mountingHoles.diameterIn - MOUNTING_HOLE_PRESETS.screw10.diameterIn) < 1e-3
+      ? MOUNTING_HOLE_PRESETS.screw10.label
+      : MOUNTING_HOLE_PRESETS.screw8.label;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-foreground">
           Marine Switch Panel Layout
         </h3>
-        <span className="font-mono text-[11px] text-sky-400">
+        <Badge variant="outline" className="font-mono text-[10px]">
           Carling 0.830&quot; × 1.450&quot;
-        </span>
+        </Badge>
       </div>
 
       {/* Switch Count & Rows */}
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-400">
-            Rocker Switches
-          </label>
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">Rocker Switches</Label>
           <div className="grid grid-cols-4 gap-1">
             {SWITCH_COUNTS.map((cnt) => (
-              <button
+              <Button
                 key={cnt}
                 type="button"
+                size="sm"
+                variant={config.switchCount === cnt ? 'default' : 'outline'}
                 onClick={() =>
                   updateGrid({
                     switchCount: cnt,
                     rows: cnt === 12 ? 2 : config.rows,
                   })
                 }
-                className={`rounded-md py-1.5 font-mono text-xs transition ${
-                  config.switchCount === cnt
-                    ? 'bg-sky-500 text-slate-950 font-semibold'
-                    : 'border border-slate-800 bg-slate-950 text-slate-300 hover:bg-slate-800'
-                }`}
+                className="px-0 font-mono text-xs"
               >
                 {cnt}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
 
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-400">Rows</label>
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">Rows</Label>
           <div className="grid grid-cols-2 gap-1">
             {([1, 2] as const).map((r) => (
-              <button
+              <Button
                 key={r}
                 type="button"
+                size="sm"
+                variant={config.rows === r ? 'default' : 'outline'}
                 onClick={() => updateGrid({ rows: r })}
-                className={`rounded-md py-1.5 font-mono text-xs transition ${
-                  config.rows === r
-                    ? 'bg-sky-500 text-slate-950 font-semibold'
-                    : 'border border-slate-800 bg-slate-950 text-slate-300 hover:bg-slate-800'
-                }`}
+                className="font-mono text-xs"
               >
                 {r} {r === 1 ? 'Row' : 'Rows'}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
       </div>
 
       {/* Circuit Breakers */}
-      <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
-        <label className="flex items-center gap-2 text-xs text-slate-200">
-          <input
-            type="checkbox"
+      <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/25 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <Switch
+            size="sm"
             checked={config.includeBreakers}
-            onChange={(e) => updateGrid({ includeBreakers: e.target.checked })}
-            className="h-3.5 w-3.5 accent-sky-500"
+            onCheckedChange={(checked) => updateGrid({ includeBreakers: Boolean(checked) })}
           />
-          Push-Button Circuit Breakers
-        </label>
+          <span className="text-xs font-medium text-foreground">Push-Button Breakers</span>
+        </div>
+
         {config.includeBreakers && (
-          <select
-            value={config.breakerDiameterIn}
-            onChange={(e) =>
-              updateGrid({ breakerDiameterIn: Number(e.target.value) as 0.438 | 0.5 })
-            }
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-200"
+          <Select
+            value={String(config.breakerDiameterIn)}
+            onValueChange={(val) => {
+              if (val) updateGrid({ breakerDiameterIn: Number(val) as 0.438 | 0.5 });
+            }}
           >
-            <option value={0.438}>7/16&quot; (0.438&quot;)</option>
-            <option value={0.5}>1/2&quot; (0.500&quot;)</option>
-          </select>
+            <SelectTrigger size="sm" className="w-[132px] font-mono text-[11px]">
+              <SelectValue>
+                {config.breakerDiameterIn === 0.5 ? '1/2" (0.500")' : '7/16" (0.438")'}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value="0.438" className="font-mono text-xs">
+                7/16&quot; (0.438&quot;)
+              </SelectItem>
+              <SelectItem value="0.5" className="font-mono text-xs">
+                1/2&quot; (0.500&quot;)
+              </SelectItem>
+            </SelectContent>
+          </Select>
         )}
       </div>
 
       {/* Panel Dimensions & Corner Radius */}
-      <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+      <div className="space-y-2.5 rounded-md border border-border bg-muted/25 p-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-300">Panel Dimensions (in)</span>
-          <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
-            <input
-              type="checkbox"
+          <span className="text-xs font-medium text-foreground">Panel Dimensions (in)</span>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+            <span>Auto-Size</span>
+            <Switch
+              size="sm"
               checked={config.autoSize}
-              onChange={(e) => updateGrid({ autoSize: e.target.checked })}
-              className="h-3.5 w-3.5 accent-sky-500"
+              onCheckedChange={(checked) => updateGrid({ autoSize: Boolean(checked) })}
             />
-            Auto-Size
           </label>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <div>
-            <label className="block text-[10px] text-slate-400">Width (in)</label>
-            <input
+          <div className="space-y-1">
+            <Label className="text-[11px] text-muted-foreground">Width</Label>
+            <Input
               type="number"
               step={0.125}
               min={3}
@@ -149,12 +173,12 @@ export default function MarinePanelControls({ config, onChange }: MarinePanelCon
               disabled={config.autoSize}
               value={config.widthIn}
               onChange={(e) => updateGrid({ widthIn: Number(e.target.value) || config.widthIn })}
-              className="mt-0.5 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100 disabled:opacity-50"
+              className="h-8 px-2.5 font-mono text-xs"
             />
           </div>
-          <div>
-            <label className="block text-[10px] text-slate-400">Height (in)</label>
-            <input
+          <div className="space-y-1">
+            <Label className="text-[11px] text-muted-foreground">Height</Label>
+            <Input
               type="number"
               step={0.125}
               min={2.5}
@@ -162,12 +186,12 @@ export default function MarinePanelControls({ config, onChange }: MarinePanelCon
               disabled={config.autoSize}
               value={config.heightIn}
               onChange={(e) => updateGrid({ heightIn: Number(e.target.value) || config.heightIn })}
-              className="mt-0.5 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100 disabled:opacity-50"
+              className="h-8 px-2.5 font-mono text-xs"
             />
           </div>
-          <div>
-            <label className="block text-[10px] text-slate-400">Corner Rad</label>
-            <input
+          <div className="space-y-1">
+            <Label className="text-[11px] text-muted-foreground">Corner Rad</Label>
+            <Input
               type="number"
               step={0.0625}
               min={0}
@@ -176,7 +200,7 @@ export default function MarinePanelControls({ config, onChange }: MarinePanelCon
               onChange={(e) =>
                 onChange({ ...config, cornerRadiusIn: Math.max(0, Number(e.target.value) || 0) })
               }
-              className="mt-0.5 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100"
+              className="h-8 px-2.5 font-mono text-xs"
             />
           </div>
         </div>
@@ -184,134 +208,144 @@ export default function MarinePanelControls({ config, onChange }: MarinePanelCon
 
       {/* LED Backlight Color & Mounting Holes */}
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-400">
-            LED Backlight Color
-          </label>
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">LED Backlight</Label>
           <div className="grid grid-cols-3 gap-1">
             {(['red', 'blue', 'white'] as const).map((color) => (
-              <button
+              <Button
                 key={color}
                 type="button"
+                size="sm"
+                variant={config.backlightColor === color ? 'default' : 'outline'}
                 onClick={() => onChange({ ...config, backlightColor: color })}
-                className={`rounded-md py-1.5 text-xs capitalize transition ${
-                  config.backlightColor === color
-                    ? color === 'red'
-                      ? 'bg-red-500/25 text-red-200 border border-red-400'
-                      : color === 'blue'
-                        ? 'bg-sky-500/25 text-sky-200 border border-sky-400'
-                        : 'bg-slate-200 text-slate-950 font-medium'
-                    : 'border border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
-                }`}
+                className="px-2 text-xs capitalize"
               >
                 {color}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
 
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-400">
-            Corner Mounting Holes
-          </label>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs text-muted-foreground">Corner Screws</Label>
+            <Switch
+              size="sm"
               checked={config.mountingHoles.enabled}
-              onChange={(e) =>
+              onCheckedChange={(checked) =>
                 onChange({
                   ...config,
-                  mountingHoles: { ...config.mountingHoles, enabled: e.target.checked },
+                  mountingHoles: { ...config.mountingHoles, enabled: Boolean(checked) },
                 })
               }
-              className="h-3.5 w-3.5 accent-sky-500"
             />
-            <select
-              disabled={!config.mountingHoles.enabled}
-              value={config.mountingHoles.diameterIn}
-              onChange={(e) =>
+          </div>
+          <Select
+            disabled={!config.mountingHoles.enabled}
+            value={String(config.mountingHoles.diameterIn)}
+            onValueChange={(val) => {
+              if (val) {
                 onChange({
                   ...config,
                   mountingHoles: {
                     ...config.mountingHoles,
-                    diameterIn: Number(e.target.value),
+                    diameterIn: Number(val),
                   },
-                })
+                });
               }
-              className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 disabled:opacity-40"
-            >
-              <option value={MOUNTING_HOLE_PRESETS.screw8.diameterIn}>
+            }}
+          >
+            <SelectTrigger size="sm" className="w-full text-xs">
+              <SelectValue>{activeScrewLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value={String(MOUNTING_HOLE_PRESETS.screw8.diameterIn)}>
                 {MOUNTING_HOLE_PRESETS.screw8.label}
-              </option>
-              <option value={MOUNTING_HOLE_PRESETS.screw10.diameterIn}>
+              </SelectItem>
+              <SelectItem value={String(MOUNTING_HOLE_PRESETS.screw10.diameterIn)}>
                 {MOUNTING_HOLE_PRESETS.screw10.label}
-              </option>
-            </select>
-          </div>
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
       {/* Assembly Option */}
-      <div>
-        <label className="mb-1 block text-[11px] font-medium text-slate-400">
-          Assembly Option
-        </label>
-        <select
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">Assembly Option</Label>
+        <Select
           value={config.assemblyOption}
-          onChange={(e) =>
-            onChange({
-              ...config,
-              assemblyOption: e.target.value as MarinePanelConfig['assemblyOption'],
-            })
-          }
-          className="w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+          onValueChange={(val) => {
+            if (val) {
+              onChange({
+                ...config,
+                assemblyOption: val as MarinePanelConfig['assemblyOption'],
+              });
+            }
+          }}
         >
-          <option value="bare_panel">Bare Cut &amp; Engraved Panel</option>
-          <option value="bare_with_led">Bare Panel + Waterproof 12V LED Diffuser Kit (+$35)</option>
-          <option value="request_prewired">Request Pre-Wired Switch Kit (Manual Quote)</option>
-        </select>
+          <SelectTrigger size="sm" className="w-full text-xs">
+            <SelectValue>{ASSEMBLY_LABELS[config.assemblyOption]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="bare_panel">{ASSEMBLY_LABELS.bare_panel}</SelectItem>
+            <SelectItem value="bare_with_led">{ASSEMBLY_LABELS.bare_with_led}</SelectItem>
+            <SelectItem value="request_prewired">{ASSEMBLY_LABELS.request_prewired}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Per-Switch Labels & Marine Icons */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-slate-400">
+          <Label className="text-xs text-muted-foreground">
             Switch Labels &amp; Icons ({rockerSwitches.length})
+          </Label>
+          <span className="font-mono text-[10px] text-muted-foreground">
+            Outlined via opentype.js
           </span>
-          <span className="font-mono text-[10px] text-slate-500">Outlined via opentype.js</span>
         </div>
 
         <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
-          {rockerSwitches.map((sw, idx) => (
-            <div
-              key={sw.id}
-              className="grid grid-cols-[24px_1fr_1fr] items-center gap-1.5 rounded-md border border-slate-800/80 bg-slate-950/60 px-2 py-1.5"
-            >
-              <span className="font-mono text-[10px] text-slate-500">#{idx + 1}</span>
-              <input
-                type="text"
-                maxLength={12}
-                value={sw.label ?? ''}
-                onChange={(e) => updateSwitchMeta(sw.id, { label: e.target.value })}
-                placeholder="LABEL"
-                className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs uppercase text-slate-100 focus:border-sky-500 focus:outline-none"
-              />
-              <select
-                value={sw.iconId ?? ''}
-                onChange={(e) =>
-                  updateSwitchMeta(sw.id, { iconId: e.target.value || undefined })
-                }
-                className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
+          {rockerSwitches.map((sw, idx) => {
+            const activeIcon = getMarineIcon(sw.iconId);
+            return (
+              <div
+                key={sw.id}
+                className="grid grid-cols-[26px_1fr_1fr] items-center gap-1.5 rounded-md border border-border bg-muted/20 px-2 py-1.5"
               >
-                <option value="">No Icon</option>
-                {MARINE_ICON_LIBRARY.map((icon) => (
-                  <option key={icon.id} value={icon.id}>
-                    {icon.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
+                <span className="font-mono text-[10px] text-muted-foreground">#{idx + 1}</span>
+                <Input
+                  type="text"
+                  maxLength={12}
+                  value={sw.label ?? ''}
+                  onChange={(e) => updateSwitchMeta(sw.id, { label: e.target.value })}
+                  placeholder="LABEL"
+                  className="h-8 px-2.5 font-mono text-xs uppercase"
+                />
+                <Select
+                  value={sw.iconId ?? 'none'}
+                  onValueChange={(val) =>
+                    updateSwitchMeta(sw.id, {
+                      iconId: !val || val === 'none' ? undefined : val,
+                    })
+                  }
+                >
+                  <SelectTrigger size="sm" className="w-full text-xs">
+                    <SelectValue>{activeIcon ? activeIcon.name : 'No Icon'}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectItem value="none">No Icon</SelectItem>
+                    {MARINE_ICON_LIBRARY.map((icon) => (
+                      <SelectItem key={icon.id} value={icon.id}>
+                        {icon.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

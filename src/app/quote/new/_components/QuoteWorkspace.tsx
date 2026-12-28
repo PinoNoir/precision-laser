@@ -1,10 +1,15 @@
 'use client';
 
+import { Upload } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { parse as parseFont, type Font } from 'opentype.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { runDfmChecks } from '@/lib/laser/dfmChecker';
 import {
   SAMPLE_BRACKET_DXF,
@@ -36,7 +41,6 @@ import { calculateJobPrice } from '@/lib/laser/pricingCalculator';
 import type {
   LaserOperation,
   LayerMapping,
-  MachineId,
   MarinePanelConfig,
   NormalizedDocument,
   PhysicalUnit,
@@ -49,7 +53,7 @@ import MarinePanelControls from './MarinePanelControls';
 const DxfPreviewCanvas = dynamic(() => import('./DxfPreviewCanvas'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[420px] items-center justify-center rounded-xl border border-slate-800 bg-slate-900 font-mono text-xs text-slate-400">
+    <div className="flex h-full min-h-[420px] items-center justify-center rounded-2xl bg-card font-mono text-xs text-muted-foreground ring-1 ring-foreground/10">
       Initializing client-only React-Konva CAD canvas...
     </div>
   ),
@@ -87,7 +91,7 @@ export default function QuoteWorkspace() {
     createDefaultMarinePanelConfig(6, 1, true)
   );
 
-  const [machineId, setMachineId] = useState<MachineId>(DEFAULT_MACHINE_ID);
+  const machineId = DEFAULT_MACHINE_ID;
   const [dxfMaterialId, setDxfMaterialId] = useState<string>(DEFAULT_DXF_MATERIAL_ID);
   const [marineMaterialId, setMarineMaterialId] = useState<string>(DEFAULT_MARINE_MATERIAL_ID);
 
@@ -97,7 +101,8 @@ export default function QuoteWorkspace() {
 
   const [exportUnit, setExportUnit] = useState<PhysicalUnit>('in');
   const [mirrorHorizontal, setMirrorHorizontal] = useState<boolean>(
-    initialTab === 'marine' && Boolean(getMaterialById(DEFAULT_MARINE_MATERIAL_ID).isReverseEngravable)
+    initialTab === 'marine' &&
+      Boolean(getMaterialById(DEFAULT_MARINE_MATERIAL_ID).isReverseEngravable)
   );
   const [previewMode, setPreviewMode] = useState<'toolpath' | 'realistic'>(
     initialTab === 'marine' ? 'realistic' : 'toolpath'
@@ -241,7 +246,6 @@ export default function QuoteWorkspace() {
     } else {
       setMarineMaterialId(id);
       setMarineConfig((prev) => ({ ...prev, materialId: id }));
-      // Auto-toggle mirror when switching to/from Reverse-Engravable Acrylic
       setMirrorHorizontal(Boolean(mat.isReverseEngravable));
     }
   };
@@ -315,58 +319,51 @@ export default function QuoteWorkspace() {
     URL.revokeObjectURL(url);
   };
 
+  const selectedBed = MACHINE_BEDS[machineId];
+  const fitsSelected = fitsMachineBed(widthIn, heightIn, selectedBed).fits;
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Top Portal Bar */}
-      <header className="border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
+      <header className="border-b border-border bg-background/90 px-4 py-3 backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link href="/" className="flex items-center gap-2.5 hover:opacity-90">
-              <div className="flex h-7 w-7 items-center justify-center rounded bg-red-600/20 border border-red-500/40 font-mono text-xs font-bold text-red-400">
+              <div className="flex size-7 items-center justify-center rounded-lg bg-primary/15 ring-1 ring-primary/35 font-mono text-xs font-bold text-primary">
                 PL
               </div>
-              <span className="text-sm font-semibold tracking-wide">PRECISION LASER</span>
-            </Link>
-            <span className="hidden h-4 w-px bg-slate-800 sm:inline-block" />
-            <div className="flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => handleTabSwitch('dxf')}
-                className={`rounded-md px-3 py-1 font-medium transition ${
-                  activeTab === 'dxf'
-                    ? 'bg-sky-500 text-slate-950'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Upload CAD (.dxf)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTabSwitch('marine')}
-                className={`rounded-md px-3 py-1 font-medium transition ${
-                  activeTab === 'marine'
-                    ? 'bg-sky-500 text-slate-950'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Marine Panel Builder
-              </button>
-              <span className="hidden cursor-not-allowed items-center px-2.5 py-1 text-[11px] text-slate-500 md:inline-flex">
-                CSV Batch Tags (Phase 3)
+              <span className="font-heading text-sm font-semibold tracking-wide">
+                PRECISION LASER
               </span>
-            </div>
+            </Link>
+            <span className="hidden h-4 w-px bg-border sm:inline-block" />
+
+            <Tabs
+              value={activeTab}
+              onValueChange={(val) => handleTabSwitch(val as WorkspaceTab)}
+            >
+              <TabsList>
+                <TabsTrigger value="dxf" className="px-3 text-xs">
+                  Upload CAD (.dxf)
+                </TabsTrigger>
+                <TabsTrigger value="marine" className="px-3 text-xs">
+                  Marine Panel Builder
+                </TabsTrigger>
+                <TabsTrigger value="csv" disabled className="hidden px-3 text-xs md:inline-flex">
+                  CSV Batch Tags (Phase 3)
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
-            <span className="rounded border border-slate-800 bg-slate-900 px-2 py-1">
-              Phase 1 Local Prototype
-            </span>
-          </div>
+          <Badge variant="outline" className="font-mono text-[11px]">
+            Phase 1 Local Prototype
+          </Badge>
         </div>
       </header>
 
       {/* Main Split-Screen Workbench */}
-      <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_420px]">
+      <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_430px]">
         {/* LEFT PANE: Upload Bar + Konva Preview Canvas + DFM Banner */}
         <section className="flex min-w-0 flex-col gap-3">
           {activeTab === 'dxf' && (
@@ -381,10 +378,10 @@ export default function QuoteWorkspace() {
                 setIsDraggingFile(false);
                 void ingestDxfFiles(e.dataTransfer.files);
               }}
-              className={`rounded-xl border border-dashed px-4 py-3 transition ${
+              className={`rounded-2xl border border-dashed px-4 py-3 transition ${
                 isDraggingFile
-                  ? 'border-sky-400 bg-sky-500/10'
-                  : 'border-slate-700 bg-slate-900/60 hover:border-slate-600'
+                  ? 'border-primary bg-primary/10'
+                  : 'border-border bg-card hover:border-foreground/25'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -400,65 +397,67 @@ export default function QuoteWorkspace() {
                     }}
                     className="hidden"
                   />
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="secondary"
                     onClick={() => fileInputRef.current?.click()}
-                    className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
                   >
-                    + Choose .DXF File(s)
-                  </button>
-                  <span className="text-xs text-slate-400">
+                    <Upload className="size-3.5" />
+                    Choose .DXF File(s)
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
                     or drag &amp; drop ASCII .dxf anywhere here
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                  <span className="text-slate-500">Samples:</span>
-                  <button
+                  <span className="text-muted-foreground">Samples:</span>
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="outline"
                     onClick={() => loadSampleDxf('bracket')}
-                    className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:border-sky-500 hover:text-sky-300"
                   >
                     GSE Bracket
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="outline"
                     onClick={() => loadSampleDxf('warning')}
-                    className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-amber-300/90 hover:border-amber-400"
                   >
                     DFM Warning Test
-                  </button>
+                  </Button>
                 </div>
               </div>
 
               {/* Multi-file parts queue strip */}
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {dxfParts.map((item) => (
-                    <button
+                    <Button
                       key={item.id}
                       type="button"
+                      size="xs"
+                      variant={item.id === activeDxfItem.id ? 'default' : 'outline'}
                       onClick={() => {
                         setActiveDxfId(item.id);
                         setExportUnit(item.doc.unit);
                       }}
-                      className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition ${
-                        item.id === activeDxfItem.id
-                          ? 'bg-sky-500/20 text-sky-200 border border-sky-500/50'
-                          : 'bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200'
-                      }`}
+                      className="font-mono text-[11px]"
                     >
                       {item.doc.filename}
-                    </button>
+                    </Button>
                   ))}
                 </div>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-muted-foreground">
                   Commercial / Non-ITAR files only. Do not upload export-controlled defense data.
                 </span>
               </div>
 
               {uploadError && (
-                <div className="mt-2 rounded bg-red-950/60 px-2.5 py-1.5 text-xs text-red-300">
+                <div className="mt-2 rounded-md bg-destructive/15 px-2.5 py-1.5 text-xs text-destructive">
                   {uploadError}
                 </div>
               )}
@@ -485,116 +484,101 @@ export default function QuoteWorkspace() {
         </section>
 
         {/* RIGHT PANE: Units Banner + Layer Mapper / Marine Controls + Pricing & Export */}
-        <aside className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-          {/* 1. Unit Confirmation Banner */}
-          <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                1. Units &amp; Overall Size
-              </span>
-              {(() => {
-                const selectedBed = MACHINE_BEDS[machineId];
-                const fitsSelected = fitsMachineBed(widthIn, heightIn, selectedBed).fits;
-                return (
-                  <span
-                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                      fitsSelected
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : dfmReport.fitsMira9x
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-red-500/20 text-red-300'
-                    }`}
-                  >
-                    {fitsSelected
-                      ? `Fits ${selectedBed.id.replace('_', ' ')}`
-                      : dfmReport.fitsMira9x
-                        ? 'Fits MIRA 9X'
-                        : 'Exceeds Bed'}
-                  </span>
-                );
-              })()}
-            </div>
-
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <div className="font-mono text-base font-semibold tabular-nums text-white">
-                {widthIn.toFixed(2)}&quot; × {heightIn.toFixed(2)}&quot;
-              </div>
-              <div className="font-mono text-xs tabular-nums text-slate-400">
-                {(widthIn * MM_PER_INCH).toFixed(1)} × {(heightIn * MM_PER_INCH).toFixed(1)} mm
-              </div>
-            </div>
-
-            {activeTab === 'dxf' && (
-              <div className="mt-2.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-400">
-                  DXF Source Unit ({activeDoc.detectedUnit}):
+        <Card size="sm" className="h-fit">
+          <CardContent className="flex flex-col gap-4">
+            {/* 1. Unit Confirmation Banner */}
+            <div className="rounded-md border border-border bg-muted/30 p-3">
+              <div className="flex items-center justify-between">
+                <span className="font-heading text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  1. Units &amp; Overall Size
                 </span>
-                <div className="flex overflow-hidden rounded border border-slate-700 bg-slate-900 font-mono text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleUnitToggle('in')}
-                    className={`px-2.5 py-1 transition ${
-                      activeDoc.unit === 'in'
-                        ? 'bg-sky-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Inches
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUnitToggle('mm')}
-                    className={`px-2.5 py-1 transition ${
-                      activeDoc.unit === 'mm'
-                        ? 'bg-sky-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Millimeters
-                  </button>
+                <Badge
+                  variant={fitsSelected ? 'secondary' : 'destructive'}
+                  className={`font-mono text-[10px] ${
+                    fitsSelected ? 'text-emerald-400' : ''
+                  }`}
+                >
+                  {fitsSelected
+                    ? `Fits ${selectedBed.id.replace('_', ' ')}`
+                    : 'Exceeds Bed'}
+                </Badge>
+              </div>
+
+              <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                <div className="font-mono text-base font-semibold tabular-nums text-foreground">
+                  {widthIn.toFixed(2)}&quot; × {heightIn.toFixed(2)}&quot;
+                </div>
+                <div className="font-mono text-xs tabular-nums text-muted-foreground">
+                  {(widthIn * MM_PER_INCH).toFixed(1)} × {(heightIn * MM_PER_INCH).toFixed(1)} mm
                 </div>
               </div>
+
+              {activeTab === 'dxf' && (
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted-foreground">
+                    DXF Source Unit ({activeDoc.detectedUnit}):
+                  </span>
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={activeDoc.unit === 'in' ? 'default' : 'outline'}
+                      onClick={() => handleUnitToggle('in')}
+                      className="font-mono"
+                    >
+                      Inches
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={activeDoc.unit === 'mm' ? 'default' : 'outline'}
+                      onClick={() => handleUnitToggle('mm')}
+                      className="font-mono"
+                    >
+                      Millimeters
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Mode-Specific Controls (Layer Mapper for DXF OR Guided Builder for Marine Panel) */}
+            {activeTab === 'dxf' ? (
+              <LayerMapPanel
+                layers={activeDoc.layers}
+                layerMapping={activeLayerMapping}
+                onChange={handleLayerOperationChange}
+              />
+            ) : (
+              <MarinePanelControls config={marineConfig} onChange={setMarineConfig} />
             )}
-          </div>
 
-          {/* 2. Mode-Specific Controls (Layer Mapper for DXF OR Guided Builder for Marine Panel) */}
-          {activeTab === 'dxf' ? (
-            <LayerMapPanel
-              layers={activeDoc.layers}
-              layerMapping={activeLayerMapping}
-              onChange={handleLayerOperationChange}
+            {/* 3. Material, Live Quote & Download LightBurn SVG */}
+            <ExportAndQuotePanel
+              material={activeMaterial}
+              onMaterialChange={handleMaterialChange}
+              quantity={quantity}
+              onQuantityChange={setQuantity}
+              add3mAdhesive={add3mAdhesive}
+              onAdhesiveChange={setAdd3mAdhesive}
+              isRush48h={isRush48h}
+              onRushChange={setIsRush48h}
+              exportUnit={exportUnit}
+              onExportUnitChange={setExportUnit}
+              mirrorHorizontal={mirrorHorizontal}
+              onMirrorChange={setMirrorHorizontal}
+              fontLoaded={Boolean(bundledFont)}
+              metrics={pathMetrics}
+              pricing={pricing}
+              dfmReport={dfmReport}
+              exportPreview={exportPreview}
+              onDownloadSvg={handleDownloadSvg}
+              isPrewiredRequest={
+                activeTab === 'marine' && marineConfig.assemblyOption === 'request_prewired'
+              }
             />
-          ) : (
-            <MarinePanelControls config={marineConfig} onChange={setMarineConfig} />
-          )}
-
-          {/* 3. Material, Live Quote & Download LightBurn SVG */}
-          <ExportAndQuotePanel
-            machineId={machineId}
-            onMachineChange={setMachineId}
-            material={activeMaterial}
-            onMaterialChange={handleMaterialChange}
-            quantity={quantity}
-            onQuantityChange={setQuantity}
-            add3mAdhesive={add3mAdhesive}
-            onAdhesiveChange={setAdd3mAdhesive}
-            isRush48h={isRush48h}
-            onRushChange={setIsRush48h}
-            exportUnit={exportUnit}
-            onExportUnitChange={setExportUnit}
-            mirrorHorizontal={mirrorHorizontal}
-            onMirrorChange={setMirrorHorizontal}
-            fontLoaded={Boolean(bundledFont)}
-            metrics={pathMetrics}
-            pricing={pricing}
-            dfmReport={dfmReport}
-            exportPreview={exportPreview}
-            onDownloadSvg={handleDownloadSvg}
-            isPrewiredRequest={
-              activeTab === 'marine' && marineConfig.assemblyOption === 'request_prewired'
-            }
-          />
-        </aside>
+          </CardContent>
+        </Card>
       </main>
     </div>
   );
