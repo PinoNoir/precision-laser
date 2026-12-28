@@ -15,7 +15,13 @@ import {
   reinterpretDocumentUnit,
 } from '@/lib/laser/dxfParser';
 import { exportLightBurnSvg } from '@/lib/laser/lightburnExporter';
-import { DEFAULT_MACHINE_ID, MM_PER_INCH, toInches } from '@/lib/laser/machineConfig';
+import {
+  DEFAULT_MACHINE_ID,
+  MACHINE_BEDS,
+  MM_PER_INCH,
+  fitsMachineBed,
+  toInches,
+} from '@/lib/laser/machineConfig';
 import {
   MARINE_PANEL_LAYER_MAPPING,
   buildMarinePanelDocument,
@@ -475,7 +481,7 @@ export default function QuoteWorkspace() {
           </div>
 
           {/* Pre-Flight DFM Banner */}
-          <DfmAlertBanner report={dfmReport} />
+          <DfmAlertBanner report={dfmReport} machineId={machineId} />
         </section>
 
         {/* RIGHT PANE: Units Banner + Layer Mapper / Marine Controls + Pricing & Export */}
@@ -486,21 +492,27 @@ export default function QuoteWorkspace() {
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 1. Units &amp; Overall Size
               </span>
-              <span
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                  dfmReport.fitsMira6x
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : dfmReport.fitsMira9x
-                      ? 'bg-amber-500/20 text-amber-300'
-                      : 'bg-red-500/20 text-red-300'
-                }`}
-              >
-                {dfmReport.fitsMira6x
-                  ? 'Fits MIRA 6X'
-                  : dfmReport.fitsMira9x
-                    ? 'Needs MIRA 9X'
-                    : 'Exceeds Beds'}
-              </span>
+              {(() => {
+                const selectedBed = MACHINE_BEDS[machineId];
+                const fitsSelected = fitsMachineBed(widthIn, heightIn, selectedBed).fits;
+                return (
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                      fitsSelected
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : dfmReport.fitsMira9x
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-red-500/20 text-red-300'
+                    }`}
+                  >
+                    {fitsSelected
+                      ? `Fits ${selectedBed.id.replace('_', ' ')}`
+                      : dfmReport.fitsMira9x
+                        ? 'Fits MIRA 9X'
+                        : 'Exceeds Bed'}
+                  </span>
+                );
+              })()}
             </div>
 
             <div className="mt-1.5 flex items-baseline justify-between gap-2">

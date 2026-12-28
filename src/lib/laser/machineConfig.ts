@@ -5,22 +5,22 @@ export const MM_PER_INCH = 25.4;
 export const HAIRLINE_STROKE_IN = 0.001;
 export const HAIRLINE_STROKE_MM = 0.0254;
 
-export const DEFAULT_MACHINE_ID: MachineId = 'MIRA_6X';
+export const DEFAULT_MACHINE_ID: MachineId = 'MIRA_9X';
 
 export const MACHINE_BEDS: Record<MachineId, MachineBedSpec> = {
-  MIRA_6X: {
-    id: 'MIRA_6X',
-    name: 'AEON MIRA 6X',
-    widthIn: 23.6,
-    heightIn: 11.8,
-    laserSpec: '40W Air-Cooled RF CO2',
-  },
   MIRA_9X: {
     id: 'MIRA_9X',
     name: 'AEON MIRA 9X',
     widthIn: 35.4,
     heightIn: 17.7,
     laserSpec: '75W RF CO2',
+  },
+  MIRA_6X: {
+    id: 'MIRA_6X',
+    name: 'AEON MIRA 6X',
+    widthIn: 23.6,
+    heightIn: 11.8,
+    laserSpec: '40W Air-Cooled RF CO2',
   },
   MIRA_9S: {
     id: 'MIRA_9S',

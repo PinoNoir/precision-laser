@@ -96,11 +96,11 @@ export default function HomePage() {
         <div className="mt-10 grid gap-4 rounded-xl border border-slate-800/80 bg-slate-900/40 p-5 font-mono text-xs text-slate-400 sm:grid-cols-3">
           <div>
             <div className="text-slate-500">DEFAULT MACHINE BED</div>
-            <div className="mt-1 text-sm font-medium text-slate-200">AEON MIRA 6X · 23.6&quot; × 11.8&quot;</div>
+            <div className="mt-1 text-sm font-medium text-slate-200">AEON MIRA 9X · 35.4&quot; × 17.7&quot;</div>
           </div>
           <div>
-            <div className="text-slate-500">LARGE-FORMAT BED</div>
-            <div className="mt-1 text-sm font-medium text-slate-200">AEON MIRA 9X · 35.4&quot; × 17.7&quot;</div>
+            <div className="text-slate-500">LASER SOURCE</div>
+            <div className="mt-1 text-sm font-medium text-slate-200">75W RF CO2 · High-Speed Engraving</div>
           </div>
           <div>
             <div className="text-slate-500">LIGHTBURN EXPORT STANDARD</div>

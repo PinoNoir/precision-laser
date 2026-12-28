@@ -6,6 +6,7 @@ import {
   buildDefaultLayerMapping,
   parseDxfString,
 } from '../dxfParser';
+import { DEFAULT_MACHINE_ID } from '../machineConfig';
 import {
   MARINE_PANEL_LAYER_MAPPING,
   buildMarinePanelDocument,
@@ -14,15 +15,75 @@ import {
 import { getMaterialById } from '../materialCatalog';
 
 describe('dfmChecker', () => {
-  it('passes cleanly on the sample bracket in 1/8" Cast Acrylic on MIRA 6X', () => {
+  it('defaults to MIRA_9X (35.4" x 17.7") and passes cleanly on the sample bracket', () => {
+    expect(DEFAULT_MACHINE_ID).toBe('MIRA_9X');
     const doc = parseDxfString(SAMPLE_BRACKET_DXF, 'bracket.dxf');
     const mapping = buildDefaultLayerMapping(doc.layers);
-    const report = runDfmChecks(doc, mapping, getMaterialById('acrylic-black-125'), 'MIRA_6X');
+    const report = runDfmChecks(doc, mapping, getMaterialById('acrylic-black-125'));
 
     expect(report.hasErrors).toBe(false);
     expect(report.hasWarnings).toBe(false);
-    expect(report.fitsMira6x).toBe(true);
     expect(report.fitsMira9x).toBe(true);
+  });
+
+  it('passes a 28" x 14" center-console panel on default MIRA 9X without MIRA 6X warnings', () => {
+    const dashDxf = `0
+SECTION
+2
+HEADER
+9
+$INSUNITS
+70
+1
+0
+ENDSEC
+0
+SECTION
+2
+ENTITIES
+0
+LWPOLYLINE
+8
+CUT
+90
+4
+70
+1
+10
+0
+20
+0
+10
+28
+20
+0
+10
+28
+20
+14
+10
+0
+20
+14
+0
+ENDSEC
+0
+EOF`;
+    const doc = parseDxfString(dashDxf, 'console_dash.dxf');
+    const mapping = buildDefaultLayerMapping(doc.layers);
+    const defaultReport = runDfmChecks(doc, mapping, getMaterialById('acrylic-marine-backlit-250'));
+
+    expect(defaultReport.fitsMira9x).toBe(true);
+    expect(defaultReport.fitsMira6x).toBe(false);
+    expect(defaultReport.issues).toHaveLength(0);
+
+    const mira6xReport = runDfmChecks(
+      doc,
+      mapping,
+      getMaterialById('acrylic-marine-backlit-250'),
+      'MIRA_6X'
+    );
+    expect(mira6xReport.issues.some((i) => i.code === 'BED_EXCEEDS_MIRA_6X')).toBe(true);
   });
 
   it('flags open contours, duplicate overlapping segments, and micro-features', () => {

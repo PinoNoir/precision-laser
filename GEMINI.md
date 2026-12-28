@@ -12,8 +12,8 @@
 
 ## Physical Hardware & CAD Constraints
 - **Target Machines (AEON RF CO2):**
-  - **MIRA 6X:** 23.6 × 11.8 in bed (40W RF CO2) — default constraint for tags, switch panels, and robotics parts.
-  - **MIRA 9X / 9S:** 35.4 × 17.7 in or 35.5 × 23.6 in bed — required for full-width 24"–36" marine center-console dashes.
+  - **MIRA 9X:** 35.4 × 17.7 in bed (75W RF CO2) — **default machine bed constraint** across all portal verticals (tags, marine center-console switch panels, robotics parts, and plaques).
+  - **MIRA 6X / 9S (Optional Profiles):** 23.6 × 11.8 in (40W RF CO2) and 35.5 × 23.6 in (100W CO2).
 - **Laser File Export Rules (LightBurn / RDWorks):**
   - Always use real-world physical units (`in` or `mm`) in exported SVG `width`/`height` and `viewBox` attributes—never rely on arbitrary screen pixels (96 DPI vs 72 DPI mismatches ruin part tolerances).
   - Color-code vector layers consistently:

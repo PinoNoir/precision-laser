@@ -1,12 +1,19 @@
 'use client';
 
-import type { DfmReport } from '@/lib/laser/types';
+import { DEFAULT_MACHINE_ID, MACHINE_BEDS } from '@/lib/laser/machineConfig';
+import type { DfmReport, MachineId } from '@/lib/laser/types';
 
 interface DfmAlertBannerProps {
   report: DfmReport;
+  machineId?: MachineId;
 }
 
-export default function DfmAlertBanner({ report }: DfmAlertBannerProps) {
+export default function DfmAlertBanner({
+  report,
+  machineId = DEFAULT_MACHINE_ID,
+}: DfmAlertBannerProps) {
+  const bed = MACHINE_BEDS[machineId];
+
   if (report.issues.length === 0) {
     return (
       <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-300">
@@ -14,7 +21,7 @@ export default function DfmAlertBanner({ report }: DfmAlertBannerProps) {
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
           <span className="font-medium">Pre-Flight DFM Passed</span>
           <span className="text-emerald-400/80">
-            · Fits AEON MIRA 6X bed · Closed cut contours · No overlapping lines detected
+            · Fits {bed.name} bed ({bed.widthIn}&quot; × {bed.heightIn}&quot;) · Closed cut contours · No overlapping lines detected
           </span>
         </div>
       </div>

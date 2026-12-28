@@ -1,5 +1,6 @@
 import { suggestOperationForLayer } from './dxfParser';
 import {
+  DEFAULT_MACHINE_ID,
   MACHINE_BEDS,
   fitsMachineBed,
   toInches,
@@ -94,7 +95,7 @@ export function runDfmChecks(
   doc: NormalizedDocument,
   layerMapping: LayerMapping,
   material: MaterialSpec,
-  targetMachineId: MachineId = 'MIRA_6X'
+  targetMachineId: MachineId = DEFAULT_MACHINE_ID
 ): DfmReport {
   const issues: DfmIssue[] = [];
   const scaleToIn = toInches(1, doc.unit);
@@ -124,33 +125,36 @@ export function runDfmChecks(
     });
   }
 
-  // 2. Machine Bed Guardrails (MIRA 6X & MIRA 9X)
+  // 2. Machine Bed Guardrails (Default: MIRA 9X 35.4" x 17.7")
   const mira6xFit = fitsMachineBed(widthIn, heightIn, MACHINE_BEDS.MIRA_6X);
   const mira9xFit = fitsMachineBed(widthIn, heightIn, MACHINE_BEDS.MIRA_9X);
-  const targetFit = fitsMachineBed(widthIn, heightIn, MACHINE_BEDS[targetMachineId]);
+  const targetBed = MACHINE_BEDS[targetMachineId];
+  const targetFit = fitsMachineBed(widthIn, heightIn, targetBed);
 
-  if (!mira9xFit.fits) {
-    issues.push({
-      code: 'BED_EXCEEDS_MIRA_9X',
-      severity: 'error',
-      title: 'Part exceeds maximum machine bed (MIRA 9X)',
-      message: `Part size (${widthIn.toFixed(2)}" × ${heightIn.toFixed(2)}") exceeds both MIRA 6X (23.6" × 11.8") and MIRA 9X (35.4" × 17.7").`,
-      suggestion: 'Check your in / mm unit toggle or split the design into tiled sections.',
-    });
-  } else if (!mira6xFit.fits) {
-    issues.push({
-      code: 'BED_EXCEEDS_MIRA_6X',
-      severity: targetMachineId === 'MIRA_6X' ? 'warning' : 'info',
-      title: 'Exceeds MIRA 6X bed — requires MIRA 9X',
-      message: `Part size (${widthIn.toFixed(2)}" × ${heightIn.toFixed(2)}") exceeds the MIRA 6X bed (23.6" × 11.8") but fits on MIRA 9X (35.4" × 17.7").`,
-      suggestion: 'Switch machine profile to MIRA 9X or verify whether your DXF was exported in millimeters.',
-    });
+  if (!targetFit.fits) {
+    if (targetMachineId === 'MIRA_6X' && mira9xFit.fits) {
+      issues.push({
+        code: 'BED_EXCEEDS_MIRA_6X',
+        severity: 'warning',
+        title: 'Exceeds MIRA 6X bed — fits MIRA 9X',
+        message: `Part size (${widthIn.toFixed(2)}" × ${heightIn.toFixed(2)}") exceeds the MIRA 6X bed (23.6" × 11.8") but fits on MIRA 9X (35.4" × 17.7").`,
+        suggestion: 'Switch machine profile to MIRA 9X or verify whether your DXF was exported in millimeters.',
+      });
+    } else {
+      issues.push({
+        code: 'BED_EXCEEDS_MIRA_9X',
+        severity: 'error',
+        title: `Part exceeds ${targetBed.name} machine bed`,
+        message: `Part size (${widthIn.toFixed(2)}" × ${heightIn.toFixed(2)}") exceeds the ${targetBed.name} work area (${targetBed.widthIn}" × ${targetBed.heightIn}").`,
+        suggestion: 'Check your in / mm unit toggle or split the design into tiled sections.',
+      });
+    }
   } else if (targetFit.rotated) {
     issues.push({
       code: 'BED_FITS_ROTATED',
       severity: 'info',
       title: 'Fits bed when rotated 90°',
-      message: `Part (${widthIn.toFixed(2)}" × ${heightIn.toFixed(2)}") will be rotated 90° to fit inside the ${MACHINE_BEDS[targetMachineId].name} work area.`,
+      message: `Part (${widthIn.toFixed(2)}" × ${heightIn.toFixed(2)}") will be rotated 90° to fit inside the ${targetBed.name} work area.`,
     });
   }
 
