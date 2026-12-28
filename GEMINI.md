@@ -22,6 +22,7 @@
     - `#0000FF` (Blue) = Score / Mark
 
 ## Tech Stack & Coding Conventions
+- Follow `@docs/dxf-intake-spec.md` for the DXF job intake flow, Supabase schema, and LightBurn SVG export pipeline.
 - **Framework:** Next.js (App Router), TypeScript (strict), Tailwind CSS.
 - **Architecture:**
   - Keep pure CAD/SVG/DXF geometry and pricing math in `src/lib/laser/` (zero React imports so it can be unit-tested and run on the server).
