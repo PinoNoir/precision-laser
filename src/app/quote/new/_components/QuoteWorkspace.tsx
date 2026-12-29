@@ -1,32 +1,13 @@
 'use client';
 
-import { Upload } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { parse as parseFont, type Font } from 'opentype.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { runDfmChecks } from '@/lib/laser/dfmChecker';
-import {
-  SAMPLE_BRACKET_DXF,
-  SAMPLE_DFM_WARNING_DXF,
-  buildDefaultLayerMapping,
-  computePathMetrics,
-  parseDxfString,
-  reinterpretDocumentUnit,
-} from '@/lib/laser/dxfParser';
+import { computePathMetrics } from '@/lib/laser/dxfParser';
 import { exportLightBurnSvg } from '@/lib/laser/lightburnExporter';
-import {
-  DEFAULT_MACHINE_ID,
-  MACHINE_BEDS,
-  MM_PER_INCH,
-  fitsMachineBed,
-  toInches,
-} from '@/lib/laser/machineConfig';
+import { DEFAULT_MACHINE_ID, toInches } from '@/lib/laser/machineConfig';
 import {
   MARINE_PANEL_LAYER_MAPPING,
   buildMarinePanelDocument,
@@ -38,17 +19,16 @@ import {
   getMaterialById,
 } from '@/lib/laser/materialCatalog';
 import { calculateJobPrice } from '@/lib/laser/pricingCalculator';
-import type {
-  LaserOperation,
-  LayerMapping,
-  MarinePanelConfig,
-  NormalizedDocument,
-  PhysicalUnit,
-} from '@/lib/laser/types';
+import type { LaserOperation, MarinePanelConfig, PhysicalUnit } from '@/lib/laser/types';
+import { useBundledFont } from '../_hooks/useBundledFont';
+import { useDxfPartsQueue } from '../_hooks/useDxfPartsQueue';
 import DfmAlertBanner from './DfmAlertBanner';
+import DxfIntakePanel from './DxfIntakePanel';
 import ExportAndQuotePanel from './ExportAndQuotePanel';
 import LayerMapPanel from './LayerMapPanel';
 import MarinePanelControls from './MarinePanelControls';
+import UnitConfirmationCard from './UnitConfirmationCard';
+import WorkspaceHeader, { type WorkspaceTab } from './WorkspaceHeader';
 
 const DxfPreviewCanvas = dynamic(() => import('./DxfPreviewCanvas'), {
   ssr: false,
@@ -59,33 +39,22 @@ const DxfPreviewCanvas = dynamic(() => import('./DxfPreviewCanvas'), {
   ),
 });
 
-interface UploadedPartItem {
-  id: string;
-  doc: NormalizedDocument;
-  layerMapping: LayerMapping;
-}
-
-type WorkspaceTab = 'dxf' | 'marine';
-
-function createInitialDxfPart(): UploadedPartItem {
-  const doc = parseDxfString(SAMPLE_BRACKET_DXF, 'ksc_gse_bracket_sample.dxf');
-  return {
-    id: 'sample_bracket',
-    doc,
-    layerMapping: buildDefaultLayerMapping(doc.layers),
-  };
-}
-
 export default function QuoteWorkspace() {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const searchParams = useSearchParams();
   const initialTab: WorkspaceTab = searchParams.get('tab') === 'marine' ? 'marine' : 'dxf';
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
-  const [dxfParts, setDxfParts] = useState<UploadedPartItem[]>(() => [createInitialDxfPart()]);
-  const [activeDxfId, setActiveDxfId] = useState<string>('sample_bracket');
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const {
+    dxfParts,
+    activeDxfItem,
+    uploadError,
+    ingestFiles,
+    loadSample,
+    selectPart,
+    removePart,
+    reinterpretActiveUnit,
+    updateActiveLayerOperation,
+  } = useDxfPartsQueue();
 
   const [marineConfig, setMarineConfig] = useState<MarinePanelConfig>(() =>
     createDefaultMarinePanelConfig(6, 1, true)
@@ -108,42 +77,13 @@ export default function QuoteWorkspace() {
     initialTab === 'marine' ? 'realistic' : 'toolpath'
   );
 
-  const [bundledFont, setBundledFont] = useState<Font | null>(null);
-
-  // Load bundled static Roboto-Bold.ttf once for client-side opentype.js text-to-path outlining
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/fonts/Roboto-Bold.ttf')
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to load bundled font');
-        return res.arrayBuffer();
-      })
-      .then((buf) => {
-        if (!cancelled) {
-          setBundledFont(parseFont(buf));
-        }
-      })
-      .catch(() => {
-        // Fallback to standard SVG <text> if font fails to load
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const activeDxfItem = useMemo(
-    () => dxfParts.find((p) => p.id === activeDxfId) ?? dxfParts[0],
-    [activeDxfId, dxfParts]
-  );
+  const bundledFont = useBundledFont();
 
   const marineDoc = useMemo(() => buildMarinePanelDocument(marineConfig), [marineConfig]);
-
   const activeDoc = activeTab === 'dxf' ? activeDxfItem.doc : marineDoc;
   const activeLayerMapping =
     activeTab === 'dxf' ? activeDxfItem.layerMapping : MARINE_PANEL_LAYER_MAPPING;
-  const activeMaterial = getMaterialById(
-    activeTab === 'dxf' ? dxfMaterialId : marineMaterialId
-  );
+  const activeMaterial = getMaterialById(activeTab === 'dxf' ? dxfMaterialId : marineMaterialId);
 
   const handleTabSwitch = (nextTab: WorkspaceTab) => {
     setActiveTab(nextTab);
@@ -155,88 +95,17 @@ export default function QuoteWorkspace() {
     }
   };
 
-  const ingestDxfFiles = useCallback(async (files: FileList | File[]) => {
-    setUploadError(null);
-    const list = Array.from(files);
-    if (list.length === 0) return;
-
-    const added: UploadedPartItem[] = [];
-    for (const file of list) {
-      if (file.size > 10 * 1024 * 1024) {
-        setUploadError(`"${file.name}" exceeds the 10 MB Phase 1 upload limit.`);
-        continue;
-      }
-      if (!file.name.toLowerCase().endsWith('.dxf')) {
-        setUploadError(`"${file.name}" is not a .dxf file. Drop ASCII .dxf exports here.`);
-        continue;
-      }
-      try {
-        const text = await file.text();
-        const doc = parseDxfString(text, file.name);
-        added.push({
-          id: `dxf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          doc,
-          layerMapping: buildDefaultLayerMapping(doc.layers),
-        });
-      } catch (err) {
-        setUploadError(
-          `Failed to parse "${file.name}": ${err instanceof Error ? err.message : 'Unknown error'}`
-        );
-      }
-    }
-
-    if (added.length > 0) {
-      setDxfParts((prev) => [...prev, ...added]);
-      setActiveDxfId(added[0].id);
-      setActiveTab('dxf');
-      setPreviewMode('toolpath');
-      setExportUnit(added[0].doc.unit);
-    }
-  }, []);
-
-  const loadSampleDxf = (kind: 'bracket' | 'warning') => {
-    setUploadError(null);
-    const filename =
-      kind === 'bracket' ? 'ksc_gse_bracket_sample.dxf' : 'dfm_open_contour_test.dxf';
-    const raw = kind === 'bracket' ? SAMPLE_BRACKET_DXF : SAMPLE_DFM_WARNING_DXF;
-    const id = `sample_${kind}`;
-
-    setDxfParts((prev) => {
-      const existing = prev.find((p) => p.id === id);
-      if (existing) return prev;
-      const doc = parseDxfString(raw, filename);
-      return [...prev, { id, doc, layerMapping: buildDefaultLayerMapping(doc.layers) }];
-    });
-    setActiveDxfId(id);
-    setActiveTab('dxf');
-    setPreviewMode('toolpath');
-  };
-
   const handleUnitToggle = (nextUnit: PhysicalUnit) => {
     if (activeTab === 'dxf') {
-      setDxfParts((prev) =>
-        prev.map((item) =>
-          item.id === activeDxfItem.id
-            ? { ...item, doc: reinterpretDocumentUnit(item.doc, nextUnit) }
-            : item
-        )
-      );
+      reinterpretActiveUnit(nextUnit);
     }
     setExportUnit(nextUnit);
   };
 
   const handleLayerOperationChange = (layerName: string, op: LaserOperation) => {
-    if (activeTab !== 'dxf') return;
-    setDxfParts((prev) =>
-      prev.map((item) =>
-        item.id === activeDxfItem.id
-          ? {
-              ...item,
-              layerMapping: { ...item.layerMapping, [layerName]: op },
-            }
-          : item
-      )
-    );
+    if (activeTab === 'dxf') {
+      updateActiveLayerOperation(layerName, op);
+    }
   };
 
   const handleMaterialChange = (id: string) => {
@@ -295,11 +164,7 @@ export default function QuoteWorkspace() {
       exportLightBurnSvg(
         activeDoc,
         activeLayerMapping,
-        {
-          exportUnit,
-          mirrorHorizontal,
-          outlineText: true,
-        },
+        { exportUnit, mirrorHorizontal, outlineText: true },
         bundledFont
       ),
     [activeDoc, activeLayerMapping, bundledFont, exportUnit, mirrorHorizontal]
@@ -319,152 +184,36 @@ export default function QuoteWorkspace() {
     URL.revokeObjectURL(url);
   };
 
-  const selectedBed = MACHINE_BEDS[machineId];
-  const fitsSelected = fitsMachineBed(widthIn, heightIn, selectedBed).fits;
-
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      {/* Top Portal Bar */}
-      <header className="border-b border-border bg-background/90 px-4 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5 hover:opacity-90">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-primary/15 ring-1 ring-primary/35 font-mono text-xs font-bold text-primary">
-                PL
-              </div>
-              <span className="font-heading text-sm font-semibold tracking-wide">
-                PRECISION LASER
-              </span>
-            </Link>
-            <span className="hidden h-4 w-px bg-border sm:inline-block" />
+      <WorkspaceHeader activeTab={activeTab} onTabChange={handleTabSwitch} />
 
-            <Tabs
-              value={activeTab}
-              onValueChange={(val) => handleTabSwitch(val as WorkspaceTab)}
-            >
-              <TabsList>
-                <TabsTrigger value="dxf" className="px-3 text-xs">
-                  Upload CAD (.dxf)
-                </TabsTrigger>
-                <TabsTrigger value="marine" className="px-3 text-xs">
-                  Marine Panel Builder
-                </TabsTrigger>
-                <TabsTrigger value="csv" disabled className="hidden px-3 text-xs md:inline-flex">
-                  CSV Batch Tags (Phase 3)
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-
-          <Badge variant="outline" className="font-mono text-[11px]">
-            Phase 1 Local Prototype
-          </Badge>
-        </div>
-      </header>
-
-      {/* Main Split-Screen Workbench */}
       <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_430px]">
         {/* LEFT PANE: Upload Bar + Konva Preview Canvas + DFM Banner */}
         <section className="flex min-w-0 flex-col gap-3">
           {activeTab === 'dxf' && (
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingFile(true);
+            <DxfIntakePanel
+              dxfParts={dxfParts}
+              activePartId={activeDxfItem.id}
+              uploadError={uploadError}
+              onIngestFiles={(files) => {
+                void ingestFiles(files, (unit) => {
+                  setActiveTab('dxf');
+                  setPreviewMode('toolpath');
+                  setExportUnit(unit);
+                });
               }}
-              onDragLeave={() => setIsDraggingFile(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDraggingFile(false);
-                void ingestDxfFiles(e.dataTransfer.files);
+              onLoadSample={(kind) => {
+                loadSample(kind, () => {
+                  setActiveTab('dxf');
+                  setPreviewMode('toolpath');
+                });
               }}
-              className={`rounded-2xl border border-dashed px-4 py-3 transition ${
-                isDraggingFile
-                  ? 'border-primary bg-primary/10'
-                  : 'border-border bg-card hover:border-foreground/25'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".dxf"
-                    multiple
-                    onChange={(e) => {
-                      if (e.target.files) void ingestDxfFiles(e.target.files);
-                      e.target.value = '';
-                    }}
-                    className="hidden"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Upload className="size-3.5" />
-                    Choose .DXF File(s)
-                  </Button>
-                  <span className="text-xs text-muted-foreground">
-                    or drag &amp; drop ASCII .dxf anywhere here
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                  <span className="text-muted-foreground">Samples:</span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => loadSampleDxf('bracket')}
-                  >
-                    GSE Bracket
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => loadSampleDxf('warning')}
-                  >
-                    DFM Warning Test
-                  </Button>
-                </div>
-              </div>
-
-              {/* Multi-file parts queue strip */}
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {dxfParts.map((item) => (
-                    <Button
-                      key={item.id}
-                      type="button"
-                      size="xs"
-                      variant={item.id === activeDxfItem.id ? 'default' : 'outline'}
-                      onClick={() => {
-                        setActiveDxfId(item.id);
-                        setExportUnit(item.doc.unit);
-                      }}
-                      className="font-mono text-[11px]"
-                    >
-                      {item.doc.filename}
-                    </Button>
-                  ))}
-                </div>
-                <span className="text-[11px] text-muted-foreground">
-                  Commercial / Non-ITAR files only. Do not upload export-controlled defense data.
-                </span>
-              </div>
-
-              {uploadError && (
-                <div className="mt-2 rounded-md bg-destructive/15 px-2.5 py-1.5 text-xs text-destructive">
-                  {uploadError}
-                </div>
-              )}
-            </div>
+              onSelectPart={(item) => selectPart(item, setExportUnit)}
+              onRemovePart={(id) => removePart(id, setExportUnit)}
+            />
           )}
 
-          {/* Client-only React-Konva Canvas */}
           <div className="flex-1 min-h-[460px]">
             <DxfPreviewCanvas
               doc={activeDoc}
@@ -479,70 +228,22 @@ export default function QuoteWorkspace() {
             />
           </div>
 
-          {/* Pre-Flight DFM Banner */}
           <DfmAlertBanner report={dfmReport} machineId={machineId} />
         </section>
 
         {/* RIGHT PANE: Units Banner + Layer Mapper / Marine Controls + Pricing & Export */}
         <Card size="sm" className="h-fit">
           <CardContent className="flex flex-col gap-4">
-            {/* 1. Unit Confirmation Banner */}
-            <div className="rounded-md border border-border bg-muted/30 p-3">
-              <div className="flex items-center justify-between">
-                <span className="font-heading text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  1. Units &amp; Overall Size
-                </span>
-                <Badge
-                  variant={fitsSelected ? 'secondary' : 'destructive'}
-                  className={`font-mono text-[10px] ${
-                    fitsSelected ? 'text-emerald-400' : ''
-                  }`}
-                >
-                  {fitsSelected
-                    ? `Fits ${selectedBed.id.replace('_', ' ')}`
-                    : 'Exceeds Bed'}
-                </Badge>
-              </div>
+            <UnitConfirmationCard
+              widthIn={widthIn}
+              heightIn={heightIn}
+              machineId={machineId}
+              showSourceUnitToggle={activeTab === 'dxf'}
+              detectedUnit={activeDoc.detectedUnit}
+              currentUnit={activeDoc.unit}
+              onUnitChange={handleUnitToggle}
+            />
 
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <div className="font-mono text-base font-semibold tabular-nums text-foreground">
-                  {widthIn.toFixed(2)}&quot; × {heightIn.toFixed(2)}&quot;
-                </div>
-                <div className="font-mono text-xs tabular-nums text-muted-foreground">
-                  {(widthIn * MM_PER_INCH).toFixed(1)} × {(heightIn * MM_PER_INCH).toFixed(1)} mm
-                </div>
-              </div>
-
-              {activeTab === 'dxf' && (
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-muted-foreground">
-                    DXF Source Unit ({activeDoc.detectedUnit}):
-                  </span>
-                  <div className="flex gap-1">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant={activeDoc.unit === 'in' ? 'default' : 'outline'}
-                      onClick={() => handleUnitToggle('in')}
-                      className="font-mono"
-                    >
-                      Inches
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant={activeDoc.unit === 'mm' ? 'default' : 'outline'}
-                      onClick={() => handleUnitToggle('mm')}
-                      className="font-mono"
-                    >
-                      Millimeters
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 2. Mode-Specific Controls (Layer Mapper for DXF OR Guided Builder for Marine Panel) */}
             {activeTab === 'dxf' ? (
               <LayerMapPanel
                 layers={activeDoc.layers}
@@ -553,7 +254,6 @@ export default function QuoteWorkspace() {
               <MarinePanelControls config={marineConfig} onChange={setMarineConfig} />
             )}
 
-            {/* 3. Material, Live Quote & Download LightBurn SVG */}
             <ExportAndQuotePanel
               material={activeMaterial}
               onMaterialChange={handleMaterialChange}

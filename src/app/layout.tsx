@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Precision Laser | Space Coast CAD-to-Laser Fabrication Portal',
+  title: 'Precision Laser | CAD-to-Laser Fabrication Portal',
   description:
     'Self-serve DXF job intake, DFM pre-flight, Marine LED switch panel configurator, and LightBurn-ready physical-unit SVG generator for Florida’s Space Coast.',
 };
