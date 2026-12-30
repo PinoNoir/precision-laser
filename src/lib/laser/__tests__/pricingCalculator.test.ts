@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getMaterialById } from '../materialCatalog';
-import { calculateJobPrice } from '../pricingCalculator';
+import { PRICING_CONSTANTS, calculateCartPrice, calculateJobPrice } from '../pricingCalculator';
 
 describe('pricingCalculator', () => {
   it('applies the $35.00 minimum order floor on small single-piece jobs', () => {
@@ -51,5 +51,46 @@ describe('pricingCalculator', () => {
 
     expect(rushQuote.rushFee).toBeCloseTo(baseQuote.subtotal * 0.35, 2);
     expect(rushQuote.total).toBeCloseTo(baseQuote.subtotal + rushQuote.rushFee, 2);
+  });
+
+  it('shares a single $15.00 order setup fee across multi-part job carts while matching single-item totals', () => {
+    const delrin = getMaterialById('delrin-black-250');
+    const acrylic = getMaterialById('acrylic-black-125');
+
+    const itemA = {
+      widthIn: 6,
+      heightIn: 4,
+      totalCutLengthIn: 24,
+      totalEngraveAreaSqIn: 1,
+      material: delrin,
+      quantity: 5,
+      add3mAdhesive: false,
+      isRush48h: false,
+    };
+    const itemB = {
+      widthIn: 8,
+      heightIn: 3,
+      totalCutLengthIn: 26,
+      totalEngraveAreaSqIn: 2,
+      material: acrylic,
+      quantity: 10,
+      add3mAdhesive: true,
+      isRush48h: false,
+    };
+
+    // Single-item cart matches calculateJobPrice exactly
+    const singleJob = calculateJobPrice(itemA);
+    const singleCart = calculateCartPrice([itemA], false);
+    expect(singleCart.total).toBe(singleJob.total);
+
+    // Two-item cart charges setupFee once rather than twice
+    const jobB = calculateJobPrice(itemB);
+    const multiCart = calculateCartPrice([itemA, itemB], false);
+    expect(multiCart.lines).toHaveLength(2);
+    expect(multiCart.setupFee).toBe(PRICING_CONSTANTS.setupFee);
+    expect(multiCart.total).toBeCloseTo(
+      singleJob.subtotalBeforeMin + jobB.subtotalBeforeMin - PRICING_CONSTANTS.setupFee,
+      2
+    );
   });
 });

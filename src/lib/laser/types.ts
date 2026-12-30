@@ -298,3 +298,50 @@ export interface PricingBreakdown {
   total: number;
   unitPrice: number;
 }
+
+export interface PartJobSpecs {
+  materialId: string;
+  quantity: number;
+  add3mAdhesive: boolean;
+  keepProtectiveMasking: boolean;
+  operatorNotes: string;
+  customerVerifiedProof: boolean;
+}
+
+export interface CartLinePricing {
+  quantity: number;
+  quantityDiscountPct: number;
+  machineMinutesTotal: number;
+  lineProductionTotal: number;
+  unitProductionPrice: number;
+}
+
+export interface CartPricingBreakdown {
+  lines: CartLinePricing[];
+  productionTotal: number;
+  ledKitAddonTotal: number;
+  setupFee: number;
+  totalMachineMinutes: number;
+  subtotalBeforeMin: number;
+  minimumFloorApplied: boolean;
+  subtotal: number;
+  rushFee: number;
+  total: number;
+}
+
+export interface FitmentProofOptions {
+  materialName?: string;
+  quantity?: number;
+  operatorNotes?: string;
+}
+
+export interface FitmentProofResult {
+  pdfBytes: Uint8Array;
+  pageOrientation: 'landscape' | 'portrait';
+  pageWidthIn: number;
+  pageHeightIn: number;
+  partWidthIn: number;
+  partHeightIn: number;
+  fitsSinglePageLetter: boolean;
+  calibrationSquarePt: number;
+}

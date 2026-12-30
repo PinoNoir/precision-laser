@@ -2,6 +2,7 @@
 
 import { Separator } from '@/components/ui/separator';
 import type {
+  CartPricingBreakdown,
   DfmReport,
   LightBurnExportResult,
   MaterialSpec,
@@ -20,6 +21,12 @@ export interface ExportAndQuotePanelProps {
   onQuantityChange: (qty: number) => void;
   add3mAdhesive: boolean;
   onAdhesiveChange: (val: boolean) => void;
+  keepProtectiveMasking: boolean;
+  onMaskingChange: (val: boolean) => void;
+  operatorNotes: string;
+  onOperatorNotesChange: (notes: string) => void;
+  customerVerifiedProof: boolean;
+  onCustomerVerifiedProofChange: (verified: boolean) => void;
   isRush48h: boolean;
   onRushChange: (val: boolean) => void;
   exportUnit: PhysicalUnit;
@@ -29,9 +36,15 @@ export interface ExportAndQuotePanelProps {
   fontLoaded: boolean;
   metrics: PathMetrics;
   pricing: PricingBreakdown;
+  cartPricing?: CartPricingBreakdown;
+  cartItemCount?: number;
+  activeCartIndex?: number;
   dfmReport: DfmReport;
   exportPreview: LightBurnExportResult;
+  fitsSinglePageLetter: boolean;
   onDownloadSvg: () => void;
+  onDownloadAllSvgs?: () => void;
+  onDownloadFitmentPdf: () => void;
   isPrewiredRequest?: boolean;
 }
 
@@ -42,6 +55,12 @@ export default function ExportAndQuotePanel({
   onQuantityChange,
   add3mAdhesive,
   onAdhesiveChange,
+  keepProtectiveMasking,
+  onMaskingChange,
+  operatorNotes,
+  onOperatorNotesChange,
+  customerVerifiedProof,
+  onCustomerVerifiedProofChange,
   isRush48h,
   onRushChange,
   exportUnit,
@@ -51,9 +70,15 @@ export default function ExportAndQuotePanel({
   fontLoaded,
   metrics,
   pricing,
+  cartPricing,
+  cartItemCount = 1,
+  activeCartIndex = 0,
   dfmReport,
   exportPreview,
+  fitsSinglePageLetter,
   onDownloadSvg,
+  onDownloadAllSvgs,
+  onDownloadFitmentPdf,
   isPrewiredRequest = false,
 }: ExportAndQuotePanelProps) {
   return (
@@ -68,6 +93,10 @@ export default function ExportAndQuotePanel({
         quantityDiscountPct={pricing.quantityDiscountPct}
         add3mAdhesive={add3mAdhesive}
         onAdhesiveChange={onAdhesiveChange}
+        keepProtectiveMasking={keepProtectiveMasking}
+        onMaskingChange={onMaskingChange}
+        operatorNotes={operatorNotes}
+        onOperatorNotesChange={onOperatorNotesChange}
         isRush48h={isRush48h}
         onRushChange={onRushChange}
       />
@@ -76,6 +105,9 @@ export default function ExportAndQuotePanel({
         quantity={quantity}
         metrics={metrics}
         pricing={pricing}
+        cartPricing={cartPricing}
+        cartItemCount={cartItemCount}
+        activeCartIndex={activeCartIndex}
         isPrewiredRequest={isPrewiredRequest}
       />
 
@@ -87,7 +119,13 @@ export default function ExportAndQuotePanel({
         fontLoaded={fontLoaded}
         dfmReport={dfmReport}
         exportPreview={exportPreview}
+        customerVerifiedProof={customerVerifiedProof}
+        onCustomerVerifiedProofChange={onCustomerVerifiedProofChange}
+        fitsSinglePageLetter={fitsSinglePageLetter}
         onDownloadSvg={onDownloadSvg}
+        onDownloadAllSvgs={onDownloadAllSvgs}
+        cartItemCount={cartItemCount}
+        onDownloadFitmentPdf={onDownloadFitmentPdf}
       />
     </div>
   );

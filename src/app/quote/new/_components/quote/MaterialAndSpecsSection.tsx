@@ -23,6 +23,10 @@ interface MaterialAndSpecsSectionProps {
   quantityDiscountPct: number;
   add3mAdhesive: boolean;
   onAdhesiveChange: (val: boolean) => void;
+  keepProtectiveMasking: boolean;
+  onMaskingChange: (val: boolean) => void;
+  operatorNotes: string;
+  onOperatorNotesChange: (notes: string) => void;
   isRush48h: boolean;
   onRushChange: (val: boolean) => void;
 }
@@ -35,6 +39,10 @@ export default function MaterialAndSpecsSection({
   quantityDiscountPct,
   add3mAdhesive,
   onAdhesiveChange,
+  keepProtectiveMasking,
+  onMaskingChange,
+  operatorNotes,
+  onOperatorNotesChange,
   isRush48h,
   onRushChange,
 }: MaterialAndSpecsSectionProps) {
@@ -95,7 +103,7 @@ export default function MaterialAndSpecsSection({
           />
         </div>
 
-        <div className="flex flex-col justify-end space-y-2 pb-1">
+        <div className="flex flex-col justify-end space-y-1.5 pb-0.5">
           <label
             className={`flex cursor-pointer items-center gap-2 text-xs ${
               material.supports3mAdhesive ? 'text-foreground' : 'text-muted-foreground opacity-60'
@@ -110,12 +118,34 @@ export default function MaterialAndSpecsSection({
           </label>
           <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
             <Checkbox
+              checked={keepProtectiveMasking}
+              onCheckedChange={(checked) => onMaskingChange(Boolean(checked))}
+            />
+            <span>Keep Masking Film</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+            <Checkbox
               checked={isRush48h}
               onCheckedChange={(checked) => onRushChange(Boolean(checked))}
             />
             <span>48-Hour Rush (+35%)</span>
           </label>
         </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="operator-notes" className="text-xs text-muted-foreground">
+          Operator / Finishing Notes (Optional)
+        </Label>
+        <Input
+          id="operator-notes"
+          type="text"
+          maxLength={140}
+          value={operatorNotes}
+          onChange={(e) => onOperatorNotesChange(e.target.value)}
+          placeholder="e.g. Grain horizontal, deburr back edge, match Rev B..."
+          className="text-xs"
+        />
       </div>
     </div>
   );

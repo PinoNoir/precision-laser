@@ -1,13 +1,15 @@
 'use client';
 
-import { Upload, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Upload, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { DfmReport } from '@/lib/laser/types';
 import type { SampleDxfKind, UploadedPartItem } from '../_hooks/useDxfPartsQueue';
 
 interface DxfIntakePanelProps {
   dxfParts: UploadedPartItem[];
+  partDfmReports: Record<string, DfmReport>;
   activePartId: string;
   uploadError: string | null;
   onIngestFiles: (files: FileList | File[]) => void;
@@ -18,6 +20,7 @@ interface DxfIntakePanelProps {
 
 export default function DxfIntakePanel({
   dxfParts,
+  partDfmReports,
   activePartId,
   uploadError,
   onIngestFiles,
@@ -54,8 +57,8 @@ export default function DxfIntakePanel({
               Start with a .DXF part
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Drop an ASCII .dxf file below, then confirm units, map CAD layers, and export a
-              LightBurn SVG on the right.
+              Drop one or multiple ASCII .dxf files below. Each file becomes an independent line
+              item in your job cart with its own material, quantity, and layer mapping.
             </p>
           </div>
           <Button
@@ -106,7 +109,7 @@ export default function DxfIntakePanel({
               Choose .DXF File(s)
             </Button>
             <span className="text-xs text-muted-foreground">
-              or drag &amp; drop ASCII .dxf anywhere here
+              or drag &amp; drop one or multiple ASCII .dxf files here
             </span>
           </div>
           <span className="font-mono text-[11px] text-muted-foreground">
@@ -146,16 +149,18 @@ export default function DxfIntakePanel({
       <div data-intake-part="queue" className="space-y-2 border-t border-border pt-2.5">
         <div className="flex items-center justify-between">
           <span className="font-heading text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Uploaded parts
+            Job Cart Parts Queue
           </span>
           <Badge variant="secondary" className="font-mono text-[10px]">
-            {dxfParts.length} {dxfParts.length === 1 ? 'file' : 'files'}
+            {dxfParts.length} {dxfParts.length === 1 ? 'line item' : 'line items'}
           </Badge>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           {dxfParts.map((item) => {
             const isActive = item.id === activePartId;
+            const report = partDfmReports[item.id];
+            const needsAttention = report && (report.hasErrors || report.hasWarnings);
             const dimsLabel =
               item.doc.unit === 'in'
                 ? `${item.doc.bounds.width.toFixed(2)}" × ${item.doc.bounds.height.toFixed(2)}"`
@@ -164,7 +169,7 @@ export default function DxfIntakePanel({
             return (
               <div
                 key={item.id}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 transition ${
                   isActive
                     ? 'border-primary/50 bg-primary/15 text-foreground'
                     : 'border-border bg-muted/25 text-muted-foreground hover:border-foreground/25 hover:text-foreground'
@@ -173,14 +178,34 @@ export default function DxfIntakePanel({
                 <button
                   type="button"
                   onClick={() => onSelectPart(item)}
-                  className="inline-flex items-baseline gap-2 text-left"
+                  className="inline-flex items-center gap-1.5 text-left"
                 >
+                  {needsAttention ? (
+                    <AlertTriangle
+                      aria-label="DFM check needed"
+                      className="size-3 shrink-0 text-amber-400"
+                    />
+                  ) : (
+                    <CheckCircle2
+                      aria-label={item.specs.customerVerifiedProof ? 'Proof verified' : 'DFM OK'}
+                      className={`size-3 shrink-0 ${
+                        item.specs.customerVerifiedProof
+                          ? 'text-emerald-400'
+                          : 'text-muted-foreground'
+                      }`}
+                    />
+                  )}
                   <span className="font-mono text-xs font-medium text-foreground">
                     {item.doc.filename}
                   </span>
                   <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                     {dimsLabel}
                   </span>
+                  {item.specs.quantity > 1 && (
+                    <Badge variant="outline" className="h-4 px-1 font-mono text-[10px]">
+                      ×{item.specs.quantity}
+                    </Badge>
+                  )}
                 </button>
                 <Button
                   type="button"

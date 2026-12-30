@@ -6,6 +6,10 @@ import { useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { runDfmChecks } from '@/lib/laser/dfmChecker';
 import { computePathMetrics } from '@/lib/laser/dxfParser';
+import {
+  checkSinglePageLetterFit,
+  exportFitmentProofPdf,
+} from '@/lib/laser/fitmentProofExporter';
 import { exportLightBurnSvg } from '@/lib/laser/lightburnExporter';
 import { DEFAULT_MACHINE_ID, toInches } from '@/lib/laser/machineConfig';
 import {
@@ -14,14 +18,19 @@ import {
   createDefaultMarinePanelConfig,
 } from '@/lib/laser/marinePanelBuilder';
 import {
-  DEFAULT_DXF_MATERIAL_ID,
   DEFAULT_MARINE_MATERIAL_ID,
   getMaterialById,
 } from '@/lib/laser/materialCatalog';
-import { calculateJobPrice } from '@/lib/laser/pricingCalculator';
-import type { LaserOperation, MarinePanelConfig, PhysicalUnit } from '@/lib/laser/types';
+import { calculateCartPrice, calculateJobPrice } from '@/lib/laser/pricingCalculator';
+import type {
+  DfmReport,
+  LaserOperation,
+  MarinePanelConfig,
+  PartJobSpecs,
+  PhysicalUnit,
+} from '@/lib/laser/types';
 import { useBundledFont } from '../_hooks/useBundledFont';
-import { useDxfPartsQueue } from '../_hooks/useDxfPartsQueue';
+import { createDefaultPartSpecs, useDxfPartsQueue } from '../_hooks/useDxfPartsQueue';
 import DfmAlertBanner from './DfmAlertBanner';
 import DxfIntakePanel from './DxfIntakePanel';
 import ExportAndQuotePanel from './ExportAndQuotePanel';
@@ -39,6 +48,17 @@ const DxfPreviewCanvas = dynamic(() => import('./DxfPreviewCanvas'), {
   ),
 });
 
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function QuoteWorkspace() {
   const searchParams = useSearchParams();
   const initialTab: WorkspaceTab = searchParams.get('tab') === 'marine' ? 'marine' : 'dxf';
@@ -54,18 +74,17 @@ export default function QuoteWorkspace() {
     removePart,
     reinterpretActiveUnit,
     updateActiveLayerOperation,
+    updateActivePartSpecs,
   } = useDxfPartsQueue();
 
   const [marineConfig, setMarineConfig] = useState<MarinePanelConfig>(() =>
     createDefaultMarinePanelConfig(6, 1, true)
   );
+  const [marineSpecs, setMarineSpecs] = useState<PartJobSpecs>(() =>
+    createDefaultPartSpecs(DEFAULT_MARINE_MATERIAL_ID)
+  );
 
   const machineId = DEFAULT_MACHINE_ID;
-  const [dxfMaterialId, setDxfMaterialId] = useState<string>(DEFAULT_DXF_MATERIAL_ID);
-  const [marineMaterialId, setMarineMaterialId] = useState<string>(DEFAULT_MARINE_MATERIAL_ID);
-
-  const [quantity, setQuantity] = useState<number>(1);
-  const [add3mAdhesive, setAdd3mAdhesive] = useState<boolean>(false);
   const [isRush48h, setIsRush48h] = useState<boolean>(false);
 
   const [exportUnit, setExportUnit] = useState<PhysicalUnit>('in');
@@ -83,12 +102,21 @@ export default function QuoteWorkspace() {
   const activeDoc = activeTab === 'dxf' ? activeDxfItem.doc : marineDoc;
   const activeLayerMapping =
     activeTab === 'dxf' ? activeDxfItem.layerMapping : MARINE_PANEL_LAYER_MAPPING;
-  const activeMaterial = getMaterialById(activeTab === 'dxf' ? dxfMaterialId : marineMaterialId);
+  const activeSpecs = activeTab === 'dxf' ? activeDxfItem.specs : marineSpecs;
+  const activeMaterial = getMaterialById(activeSpecs.materialId);
+
+  const updateSpecs = (patch: Partial<PartJobSpecs>) => {
+    if (activeTab === 'dxf') {
+      updateActivePartSpecs(patch);
+    } else {
+      setMarineSpecs((prev) => ({ ...prev, ...patch }));
+    }
+  };
 
   const handleTabSwitch = (nextTab: WorkspaceTab) => {
     setActiveTab(nextTab);
     setPreviewMode(nextTab === 'marine' ? 'realistic' : 'toolpath');
-    if (nextTab === 'marine' && getMaterialById(marineMaterialId).isReverseEngravable) {
+    if (nextTab === 'marine' && getMaterialById(marineSpecs.materialId).isReverseEngravable) {
       setMirrorHorizontal(true);
     } else if (nextTab === 'dxf') {
       setMirrorHorizontal(false);
@@ -111,17 +139,63 @@ export default function QuoteWorkspace() {
   const handleMaterialChange = (id: string) => {
     const mat = getMaterialById(id);
     if (activeTab === 'dxf') {
-      setDxfMaterialId(id);
+      updateActivePartSpecs({
+        materialId: id,
+        add3mAdhesive: mat.supports3mAdhesive ? activeDxfItem.specs.add3mAdhesive : false,
+      });
     } else {
-      setMarineMaterialId(id);
+      setMarineSpecs((prev) => ({
+        ...prev,
+        materialId: id,
+        add3mAdhesive: mat.supports3mAdhesive ? prev.add3mAdhesive : false,
+      }));
       setMarineConfig((prev) => ({ ...prev, materialId: id }));
       setMirrorHorizontal(Boolean(mat.isReverseEngravable));
     }
   };
 
+  const handleMarineConfigChange = (nextConfig: MarinePanelConfig) => {
+    const dimsChanged =
+      nextConfig.widthIn !== marineConfig.widthIn ||
+      nextConfig.heightIn !== marineConfig.heightIn ||
+      nextConfig.switchCount !== marineConfig.switchCount ||
+      nextConfig.rows !== marineConfig.rows ||
+      nextConfig.includeBreakers !== marineConfig.includeBreakers;
+    setMarineConfig(nextConfig);
+    if (dimsChanged && marineSpecs.customerVerifiedProof) {
+      setMarineSpecs((prev) => ({ ...prev, customerVerifiedProof: false }));
+    }
+  };
+
+  // Pre-compute DFM reports for all queued DXF parts so queue pills show live OK/Check status
+  const partDfmReports = useMemo<Record<string, DfmReport>>(() => {
+    const map: Record<string, DfmReport> = {};
+    for (const item of dxfParts) {
+      map[item.id] = runDfmChecks(
+        item.doc,
+        item.layerMapping,
+        getMaterialById(item.specs.materialId),
+        machineId
+      );
+    }
+    return map;
+  }, [dxfParts, machineId]);
+
   const dfmReport = useMemo(
-    () => runDfmChecks(activeDoc, activeLayerMapping, activeMaterial, machineId),
-    [activeDoc, activeLayerMapping, activeMaterial, machineId]
+    () =>
+      activeTab === 'dxf'
+        ? partDfmReports[activeDxfItem.id] ??
+          runDfmChecks(activeDoc, activeLayerMapping, activeMaterial, machineId)
+        : runDfmChecks(activeDoc, activeLayerMapping, activeMaterial, machineId),
+    [
+      activeDoc,
+      activeDxfItem.id,
+      activeLayerMapping,
+      activeMaterial,
+      activeTab,
+      machineId,
+      partDfmReports,
+    ]
   );
 
   const pathMetrics = useMemo(
@@ -140,23 +214,47 @@ export default function QuoteWorkspace() {
         totalCutLengthIn: pathMetrics.totalCutLengthIn,
         totalEngraveAreaSqIn: pathMetrics.totalEngraveAreaSqIn,
         material: activeMaterial,
-        quantity,
-        add3mAdhesive,
+        quantity: activeSpecs.quantity,
+        add3mAdhesive: activeSpecs.add3mAdhesive,
         isRush48h,
         assemblyOption: activeTab === 'marine' ? marineConfig.assemblyOption : undefined,
       }),
     [
       activeMaterial,
+      activeSpecs.add3mAdhesive,
+      activeSpecs.quantity,
       activeTab,
-      add3mAdhesive,
       heightIn,
       isRush48h,
       marineConfig.assemblyOption,
       pathMetrics.totalCutLengthIn,
       pathMetrics.totalEngraveAreaSqIn,
-      quantity,
       widthIn,
     ]
+  );
+
+  // Combined multi-part job cart pricing when > 1 DXF file is queued
+  const dxfCartPricing = useMemo(() => {
+    if (activeTab !== 'dxf' || dxfParts.length <= 1) return undefined;
+    const inputs = dxfParts.map((item) => {
+      const m = computePathMetrics(item.doc, item.layerMapping);
+      return {
+        widthIn: toInches(item.doc.bounds.width, item.doc.unit),
+        heightIn: toInches(item.doc.bounds.height, item.doc.unit),
+        totalCutLengthIn: m.totalCutLengthIn,
+        totalEngraveAreaSqIn: m.totalEngraveAreaSqIn,
+        material: getMaterialById(item.specs.materialId),
+        quantity: item.specs.quantity,
+        add3mAdhesive: item.specs.add3mAdhesive,
+        isRush48h,
+      };
+    });
+    return calculateCartPrice(inputs, isRush48h);
+  }, [activeTab, dxfParts, isRush48h]);
+
+  const activeCartIndex = useMemo(
+    () => Math.max(0, dxfParts.findIndex((p) => p.id === activeDxfItem.id)),
+    [activeDxfItem.id, dxfParts]
   );
 
   const exportPreview = useMemo(
@@ -170,18 +268,51 @@ export default function QuoteWorkspace() {
     [activeDoc, activeLayerMapping, bundledFont, exportUnit, mirrorHorizontal]
   );
 
+  const fitsSinglePageLetter = useMemo(
+    () => checkSinglePageLetterFit(exportPreview.widthIn, exportPreview.heightIn).fits,
+    [exportPreview.heightIn, exportPreview.widthIn]
+  );
+
   const handleDownloadSvg = () => {
     const blob = new Blob([exportPreview.svg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
     const baseName = activeDoc.filename.replace(/\.(dxf|svg)$/i, '');
     const suffix = mirrorHorizontal ? '-mirrored' : '';
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${baseName}-lightburn-${exportUnit}${suffix}.svg`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `${baseName}-lightburn-${exportUnit}${suffix}.svg`);
+  };
+
+  const handleDownloadAllSvgs = () => {
+    if (activeTab !== 'dxf') return;
+    for (const item of dxfParts) {
+      const exported = exportLightBurnSvg(
+        item.doc,
+        item.layerMapping,
+        { exportUnit, mirrorHorizontal: false, outlineText: true },
+        bundledFont
+      );
+      const blob = new Blob([exported.svg], { type: 'image/svg+xml;charset=utf-8' });
+      const baseName = item.doc.filename.replace(/\.(dxf|svg)$/i, '');
+      triggerBlobDownload(blob, `${baseName}-lightburn-${exportUnit}.svg`);
+    }
+  };
+
+  const handleDownloadFitmentPdf = () => {
+    const proof = exportFitmentProofPdf(
+      activeDoc,
+      activeLayerMapping,
+      {
+        materialName: activeMaterial.name,
+        quantity: activeSpecs.quantity,
+        operatorNotes: activeSpecs.operatorNotes,
+      },
+      bundledFont
+    );
+    const pdfBuffer = proof.pdfBytes.buffer.slice(
+      proof.pdfBytes.byteOffset,
+      proof.pdfBytes.byteOffset + proof.pdfBytes.byteLength
+    ) as ArrayBuffer;
+    const blob = new Blob([pdfBuffer], { type: 'application/pdf' });
+    const baseName = activeDoc.filename.replace(/\.(dxf|svg)$/i, '');
+    triggerBlobDownload(blob, `${baseName}-fitment-proof-1to1.pdf`);
   };
 
   return (
@@ -194,6 +325,7 @@ export default function QuoteWorkspace() {
           {activeTab === 'dxf' && (
             <DxfIntakePanel
               dxfParts={dxfParts}
+              partDfmReports={partDfmReports}
               activePartId={activeDxfItem.id}
               uploadError={uploadError}
               onIngestFiles={(files) => {
@@ -251,16 +383,24 @@ export default function QuoteWorkspace() {
                 onChange={handleLayerOperationChange}
               />
             ) : (
-              <MarinePanelControls config={marineConfig} onChange={setMarineConfig} />
+              <MarinePanelControls config={marineConfig} onChange={handleMarineConfigChange} />
             )}
 
             <ExportAndQuotePanel
               material={activeMaterial}
               onMaterialChange={handleMaterialChange}
-              quantity={quantity}
-              onQuantityChange={setQuantity}
-              add3mAdhesive={add3mAdhesive}
-              onAdhesiveChange={setAdd3mAdhesive}
+              quantity={activeSpecs.quantity}
+              onQuantityChange={(quantity) => updateSpecs({ quantity })}
+              add3mAdhesive={activeSpecs.add3mAdhesive}
+              onAdhesiveChange={(add3mAdhesive) => updateSpecs({ add3mAdhesive })}
+              keepProtectiveMasking={activeSpecs.keepProtectiveMasking}
+              onMaskingChange={(keepProtectiveMasking) => updateSpecs({ keepProtectiveMasking })}
+              operatorNotes={activeSpecs.operatorNotes}
+              onOperatorNotesChange={(operatorNotes) => updateSpecs({ operatorNotes })}
+              customerVerifiedProof={activeSpecs.customerVerifiedProof}
+              onCustomerVerifiedProofChange={(customerVerifiedProof) =>
+                updateSpecs({ customerVerifiedProof })
+              }
               isRush48h={isRush48h}
               onRushChange={setIsRush48h}
               exportUnit={exportUnit}
@@ -270,9 +410,15 @@ export default function QuoteWorkspace() {
               fontLoaded={Boolean(bundledFont)}
               metrics={pathMetrics}
               pricing={pricing}
+              cartPricing={dxfCartPricing}
+              cartItemCount={activeTab === 'dxf' ? dxfParts.length : 1}
+              activeCartIndex={activeCartIndex}
               dfmReport={dfmReport}
               exportPreview={exportPreview}
+              fitsSinglePageLetter={fitsSinglePageLetter}
               onDownloadSvg={handleDownloadSvg}
+              onDownloadAllSvgs={handleDownloadAllSvgs}
+              onDownloadFitmentPdf={handleDownloadFitmentPdf}
               isPrewiredRequest={
                 activeTab === 'marine' && marineConfig.assemblyOption === 'request_prewired'
               }

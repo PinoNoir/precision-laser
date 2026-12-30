@@ -1,20 +1,16 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono, Public_Sans, Instrument_Sans } from 'next/font/google';
+import { JetBrains_Mono, Monda } from 'next/font/google';
 import './globals.css';
-import { cn } from "@/lib/utils";
+import { cn } from '@/lib/utils';
 
-const instrumentSansHeading = Instrument_Sans({subsets:['latin'],variable:'--font-heading'});
-
-const publicSans = Public_Sans({subsets:['latin'],variable:'--font-sans'});
-
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const monda = Monda({
   subsets: ['latin'],
+  variable: '--font-monda',
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
+  variable: '--font-mono-code',
 });
 
 export const metadata: Metadata = {
@@ -28,7 +24,14 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("h-full", "dark", "antialiased", geistSans.variable, geistMono.variable, "font-sans", publicSans.variable, instrumentSansHeading.variable)}
+      className={cn(
+        'h-full',
+        'dark',
+        'antialiased',
+        'font-sans',
+        monda.variable,
+        jetbrainsMono.variable
+      )}
     >
       <body
         suppressHydrationWarning

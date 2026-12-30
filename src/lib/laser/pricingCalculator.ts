@@ -1,4 +1,9 @@
-import type { PricingBreakdown, PricingInput } from './types';
+import type {
+  CartLinePricing,
+  CartPricingBreakdown,
+  PricingBreakdown,
+  PricingInput,
+} from './types';
 
 /**
  * Default pricing constants calibrated per docs/dxf-intake-spec.md Section 6.
@@ -29,19 +34,13 @@ function roundCents(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/**
- * Calculates instant fabrication pricing from bounding box, cut length, engrave area,
- * material parameters, quantity tier breaks, adhesive add-on, LED kit, and rush multiplier.
- */
-export function calculateJobPrice(input: PricingInput): PricingBreakdown {
+function computeLineCostComponents(input: PricingInput) {
   const qty = Math.max(1, Math.floor(input.quantity));
   const partAreaSqIn = Math.max(0, input.widthIn * input.heightIn);
 
-  // 1. Material cost per unit (with waste multiplier)
   const materialCostPerUnit =
     partAreaSqIn * PRICING_CONSTANTS.materialWasteMultiplier * input.material.costPerSqIn;
 
-  // 2. Machine time per unit
   const cutMinutes =
     input.material.cutSpeedInPerMin > 0
       ? input.totalCutLengthIn / input.material.cutSpeedInPerMin
@@ -53,25 +52,41 @@ export function calculateJobPrice(input: PricingInput): PricingBreakdown {
   const machineMinutesPerUnit = cutMinutes + engraveMinutes;
   const machineCostPerUnit = machineMinutesPerUnit * PRICING_CONSTANTS.machineRunRatePerMin;
 
-  // 3. Optional 3M 467MP adhesive backing
   const adhesiveCostPerUnit =
     input.add3mAdhesive && input.material.supports3mAdhesive
       ? partAreaSqIn * PRICING_CONSTANTS.adhesiveCostPerSqIn
       : 0;
 
-  // 4. Optional waterproof LED diffuser kit for Marine Panel Builder
   const ledKitAddon =
     input.assemblyOption === 'bare_with_led'
       ? PRICING_CONSTANTS.ledDiffuserKitFlatAddon * qty
       : 0;
 
-  // 5. Quantity discount applied to per-unit production cost (before setup fee)
   const quantityDiscountPct = getQuantityDiscountPct(qty);
   const rawProductionPerUnit = materialCostPerUnit + machineCostPerUnit + adhesiveCostPerUnit;
   const discountedProductionTotal = rawProductionPerUnit * qty * (1 - quantityDiscountPct);
 
+  return {
+    qty,
+    partAreaSqIn,
+    materialCostPerUnit,
+    machineMinutesPerUnit,
+    machineCostPerUnit,
+    adhesiveCostPerUnit,
+    ledKitAddon,
+    quantityDiscountPct,
+    discountedProductionTotal,
+  };
+}
+
+/**
+ * Calculates instant fabrication pricing for a single part job.
+ */
+export function calculateJobPrice(input: PricingInput): PricingBreakdown {
+  const line = computeLineCostComponents(input);
+
   const subtotalBeforeMin = roundCents(
-    PRICING_CONSTANTS.setupFee + discountedProductionTotal + ledKitAddon
+    PRICING_CONSTANTS.setupFee + line.discountedProductionTotal + line.ledKitAddon
   );
   const minimumFloorApplied = subtotalBeforeMin < PRICING_CONSTANTS.minimumOrderFloor;
   const subtotal = minimumFloorApplied
@@ -82,22 +97,75 @@ export function calculateJobPrice(input: PricingInput): PricingBreakdown {
     ? roundCents(subtotal * PRICING_CONSTANTS.rush48hMultiplier)
     : 0;
   const total = roundCents(subtotal + rushFee);
-  const unitPrice = roundCents(total / qty);
+  const unitPrice = roundCents(total / line.qty);
 
   return {
-    partAreaSqIn: Number(partAreaSqIn.toFixed(3)),
-    materialCostPerUnit: roundCents(materialCostPerUnit),
-    machineMinutesPerUnit: Number(machineMinutesPerUnit.toFixed(3)),
-    machineCostPerUnit: roundCents(machineCostPerUnit),
-    adhesiveCostPerUnit: roundCents(adhesiveCostPerUnit),
-    ledKitAddon: roundCents(ledKitAddon),
+    partAreaSqIn: Number(line.partAreaSqIn.toFixed(3)),
+    materialCostPerUnit: roundCents(line.materialCostPerUnit),
+    machineMinutesPerUnit: Number(line.machineMinutesPerUnit.toFixed(3)),
+    machineCostPerUnit: roundCents(line.machineCostPerUnit),
+    adhesiveCostPerUnit: roundCents(line.adhesiveCostPerUnit),
+    ledKitAddon: roundCents(line.ledKitAddon),
     setupFee: PRICING_CONSTANTS.setupFee,
-    quantityDiscountPct,
+    quantityDiscountPct: line.quantityDiscountPct,
     subtotalBeforeMin,
     minimumFloorApplied,
     subtotal,
     rushFee,
     total,
     unitPrice,
+  };
+}
+
+/**
+ * Calculates combined job cart pricing across multiple configured parts, applying a single
+ * per-order setup fee ($15.00), per-line quantity tier discounts, and the $35.00 shop minimum.
+ */
+export function calculateCartPrice(
+  items: PricingInput[],
+  isRush48h: boolean
+): CartPricingBreakdown {
+  let productionSum = 0;
+  let ledKitSum = 0;
+  let totalMachineMinutes = 0;
+
+  const lines: CartLinePricing[] = items.map((item) => {
+    const c = computeLineCostComponents(item);
+    productionSum += c.discountedProductionTotal;
+    ledKitSum += c.ledKitAddon;
+    const lineMinutes = c.machineMinutesPerUnit * c.qty;
+    totalMachineMinutes += lineMinutes;
+    const lineTotal = roundCents(c.discountedProductionTotal + c.ledKitAddon);
+
+    return {
+      quantity: c.qty,
+      quantityDiscountPct: c.quantityDiscountPct,
+      machineMinutesTotal: Number(lineMinutes.toFixed(3)),
+      lineProductionTotal: lineTotal,
+      unitProductionPrice: roundCents(lineTotal / c.qty),
+    };
+  });
+
+  const setupFee = items.length > 0 ? PRICING_CONSTANTS.setupFee : 0;
+  const subtotalBeforeMin = roundCents(setupFee + productionSum + ledKitSum);
+  const minimumFloorApplied =
+    items.length > 0 && subtotalBeforeMin < PRICING_CONSTANTS.minimumOrderFloor;
+  const subtotal = minimumFloorApplied
+    ? PRICING_CONSTANTS.minimumOrderFloor
+    : subtotalBeforeMin;
+  const rushFee = isRush48h ? roundCents(subtotal * PRICING_CONSTANTS.rush48hMultiplier) : 0;
+  const total = roundCents(subtotal + rushFee);
+
+  return {
+    lines,
+    productionTotal: roundCents(productionSum),
+    ledKitAddonTotal: roundCents(ledKitSum),
+    setupFee,
+    totalMachineMinutes: Number(totalMachineMinutes.toFixed(3)),
+    subtotalBeforeMin,
+    minimumFloorApplied,
+    subtotal,
+    rushFee,
+    total,
   };
 }

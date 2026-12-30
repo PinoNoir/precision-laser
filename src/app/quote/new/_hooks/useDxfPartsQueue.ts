@@ -8,10 +8,12 @@ import {
   parseDxfString,
   reinterpretDocumentUnit,
 } from '@/lib/laser/dxfParser';
+import { DEFAULT_DXF_MATERIAL_ID } from '@/lib/laser/materialCatalog';
 import type {
   LaserOperation,
   LayerMapping,
   NormalizedDocument,
+  PartJobSpecs,
   PhysicalUnit,
 } from '@/lib/laser/types';
 
@@ -19,9 +21,21 @@ export interface UploadedPartItem {
   id: string;
   doc: NormalizedDocument;
   layerMapping: LayerMapping;
+  specs: PartJobSpecs;
 }
 
 export type SampleDxfKind = 'bracket' | 'warning';
+
+export function createDefaultPartSpecs(materialId: string): PartJobSpecs {
+  return {
+    materialId,
+    quantity: 1,
+    add3mAdhesive: false,
+    keepProtectiveMasking: true,
+    operatorNotes: '',
+    customerVerifiedProof: false,
+  };
+}
 
 function createInitialDxfPart(): UploadedPartItem {
   const doc = parseDxfString(SAMPLE_BRACKET_DXF, 'ksc_gse_bracket_sample.dxf');
@@ -29,6 +43,7 @@ function createInitialDxfPart(): UploadedPartItem {
     id: 'sample_bracket',
     doc,
     layerMapping: buildDefaultLayerMapping(doc.layers),
+    specs: createDefaultPartSpecs(DEFAULT_DXF_MATERIAL_ID),
   };
 }
 
@@ -65,6 +80,7 @@ export function useDxfPartsQueue() {
             id: `dxf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             doc,
             layerMapping: buildDefaultLayerMapping(doc.layers),
+            specs: createDefaultPartSpecs(DEFAULT_DXF_MATERIAL_ID),
           });
         } catch (err) {
           setUploadError(
@@ -93,16 +109,27 @@ export function useDxfPartsQueue() {
       const existing = prev.find((p) => p.id === id);
       if (existing) return prev;
       const doc = parseDxfString(raw, filename);
-      return [...prev, { id, doc, layerMapping: buildDefaultLayerMapping(doc.layers) }];
+      return [
+        ...prev,
+        {
+          id,
+          doc,
+          layerMapping: buildDefaultLayerMapping(doc.layers),
+          specs: createDefaultPartSpecs(DEFAULT_DXF_MATERIAL_ID),
+        },
+      ];
     });
     setActiveDxfId(id);
     onActivated?.();
   }, []);
 
-  const selectPart = useCallback((item: UploadedPartItem, onSelected?: (unit: PhysicalUnit) => void) => {
-    setActiveDxfId(item.id);
-    onSelected?.(item.doc.unit);
-  }, []);
+  const selectPart = useCallback(
+    (item: UploadedPartItem, onSelected?: (unit: PhysicalUnit) => void) => {
+      setActiveDxfId(item.id);
+      onSelected?.(item.doc.unit);
+    },
+    []
+  );
 
   const removePart = useCallback(
     (id: string, onFallbackUnit?: (unit: PhysicalUnit) => void) => {
@@ -122,7 +149,11 @@ export function useDxfPartsQueue() {
       setDxfParts((prev) =>
         prev.map((item) =>
           item.id === activeDxfItem.id
-            ? { ...item, doc: reinterpretDocumentUnit(item.doc, nextUnit) }
+            ? {
+                ...item,
+                doc: reinterpretDocumentUnit(item.doc, nextUnit),
+                specs: { ...item.specs, customerVerifiedProof: false },
+              }
             : item
         )
       );
@@ -138,7 +169,21 @@ export function useDxfPartsQueue() {
             ? {
                 ...item,
                 layerMapping: { ...item.layerMapping, [layerName]: op },
+                specs: { ...item.specs, customerVerifiedProof: false },
               }
+            : item
+        )
+      );
+    },
+    [activeDxfItem.id]
+  );
+
+  const updateActivePartSpecs = useCallback(
+    (patch: Partial<PartJobSpecs>) => {
+      setDxfParts((prev) =>
+        prev.map((item) =>
+          item.id === activeDxfItem.id
+            ? { ...item, specs: { ...item.specs, ...patch } }
             : item
         )
       );
@@ -156,5 +201,6 @@ export function useDxfPartsQueue() {
     removePart,
     reinterpretActiveUnit,
     updateActiveLayerOperation,
+    updateActivePartSpecs,
   };
 }
