@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
-import { JetBrains_Mono, Monda } from 'next/font/google';
+import { Chakra_Petch, Monda } from 'next/font/google';
 import './globals.css';
+import { MotionProvider } from '@/components/motion-ui/motion-provider';
 import { cn } from '@/lib/utils';
 
 const monda = Monda({
@@ -8,9 +9,10 @@ const monda = Monda({
   variable: '--font-monda',
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const chakraPetch = Chakra_Petch({
   subsets: ['latin'],
-  variable: '--font-mono-code',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-chakra-petch',
 });
 
 export const metadata: Metadata = {
@@ -30,14 +32,14 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         'antialiased',
         'font-sans',
         monda.variable,
-        jetbrainsMono.variable
+        chakraPetch.variable
       )}
     >
       <body
         suppressHydrationWarning
         className="min-h-full flex flex-col bg-background text-foreground font-sans selection:bg-primary/30 selection:text-foreground"
       >
-        {children}
+        <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
   );

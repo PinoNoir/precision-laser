@@ -8,15 +8,15 @@ export function CanvasLegendOverlay({ mirrorPreview }: { mirrorPreview: boolean 
   return (
     <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-md bg-card/95 px-3 py-1.5 font-mono text-[11px] text-foreground ring-1 ring-foreground/10 backdrop-blur">
       <span className="inline-flex items-center gap-1.5">
-        <span className="size-2.5 rounded-full bg-[#FF0000]" />
+        <span className="size-2.5 rounded-md bg-[#FF0000]" />
         Cut (#FF0000)
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span className="size-2.5 rounded-full border border-muted-foreground bg-black" />
+        <span className="size-2.5 rounded-md border border-muted-foreground bg-black" />
         Engrave (#000000)
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span className="size-2.5 rounded-full bg-[#0000FF]" />
+        <span className="size-2.5 rounded-md bg-[#0000FF]" />
         Score (#0000FF)
       </span>
       {mirrorPreview && (

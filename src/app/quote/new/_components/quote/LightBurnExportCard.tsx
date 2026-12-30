@@ -1,6 +1,18 @@
 'use client';
 
-import { Download, FileCheck2, FlipHorizontal2, Printer } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  FileCheck2,
+  FlipHorizontal2,
+  Printer,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  MultiStateButton,
+  type MultiStateFeedback,
+} from '@/components/motion-ui/multi-state-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -40,6 +52,51 @@ export default function LightBurnExportCard({
   cartItemCount = 1,
   onDownloadFitmentPdf,
 }: LightBurnExportCardProps) {
+  const [svgExportAck, setSvgExportAck] = useState<'none' | 'clean' | 'dfm-warn'>('none');
+  const [pdfExportAck, setPdfExportAck] = useState(false);
+  const svgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pdfTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (svgTimerRef.current) clearTimeout(svgTimerRef.current);
+      if (pdfTimerRef.current) clearTimeout(pdfTimerRef.current);
+    };
+  }, []);
+
+  const handleSvgClick = () => {
+    onDownloadSvg();
+    if (svgTimerRef.current) clearTimeout(svgTimerRef.current);
+    setSvgExportAck(dfmReport.hasErrors ? 'dfm-warn' : 'clean');
+    svgTimerRef.current = setTimeout(() => setSvgExportAck('none'), 2200);
+  };
+
+  const handlePdfClick = () => {
+    onDownloadFitmentPdf();
+    if (pdfTimerRef.current) clearTimeout(pdfTimerRef.current);
+    setPdfExportAck(true);
+    pdfTimerRef.current = setTimeout(() => setPdfExportAck(false), 2200);
+  };
+
+  const svgButtonState =
+    svgExportAck === 'clean'
+      ? 'exported'
+      : svgExportAck === 'dfm-warn'
+        ? 'exported-dfm-warn'
+        : dfmReport.hasErrors
+          ? 'dfm-errors'
+          : customerVerifiedProof
+            ? 'verified'
+            : 'idle';
+
+  const svgFeedback: MultiStateFeedback =
+    svgExportAck === 'clean' ? 'pop' : svgExportAck === 'dfm-warn' ? 'shake' : 'none';
+
+  const svgSurfaceClassName =
+    svgExportAck === 'dfm-warn'
+      ? 'bg-amber-400 text-neutral-950 hover:bg-amber-300'
+      : 'bg-primary text-primary-foreground hover:bg-primary-hover';
+
   return (
     <div className="space-y-3 rounded-2xl border border-primary/35 bg-primary/10 p-3.5">
       <div className="flex items-center justify-between">
@@ -110,18 +167,49 @@ export default function LightBurnExportCard({
       </div>
 
       <div className="space-y-2">
-        <Button type="button" size="lg" onClick={onDownloadSvg} className="w-full font-semibold">
-          <Download className="size-4" />
-          <span>Download LightBurn SVG</span>
-          {customerVerifiedProof && (
-            <FileCheck2 aria-hidden="true" className="size-4 text-emerald-300" />
+        <MultiStateButton
+          fullWidth
+          state={svgButtonState}
+          feedback={svgFeedback}
+          surfaceClassName={svgSurfaceClassName}
+          pillClassName="h-10 rounded-md px-4 text-sm font-semibold"
+          onClick={handleSvgClick}
+          announce={
+            svgExportAck === 'clean'
+              ? 'LightBurn SVG downloaded'
+              : svgExportAck === 'dfm-warn'
+                ? 'LightBurn SVG downloaded with DFM warnings'
+                : undefined
+          }
+          icon={
+            svgExportAck === 'clean' ? (
+              <Check className="size-4" />
+            ) : svgExportAck === 'dfm-warn' ? (
+              <AlertTriangle className="size-4" />
+            ) : customerVerifiedProof && !dfmReport.hasErrors ? (
+              <FileCheck2 className="size-4" />
+            ) : (
+              <Download className="size-4" />
+            )
+          }
+        >
+          {svgExportAck === 'clean' ? (
+            'LightBurn SVG Downloaded'
+          ) : svgExportAck === 'dfm-warn' ? (
+            'SVG Exported (Check DFM Errors)'
+          ) : dfmReport.hasErrors ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span>Download LightBurn SVG</span>
+              <Badge variant="destructive" className="font-mono text-[10px]">
+                DFM Errors
+              </Badge>
+            </span>
+          ) : customerVerifiedProof ? (
+            'Download Verified LightBurn SVG'
+          ) : (
+            'Download LightBurn SVG'
           )}
-          {dfmReport.hasErrors && (
-            <Badge variant="destructive" className="ml-1 font-mono text-[10px]">
-              DFM Errors
-            </Badge>
-          )}
-        </Button>
+        </MultiStateButton>
 
         {cartItemCount > 1 && onDownloadAllSvgs && (
           <Button
@@ -136,20 +224,38 @@ export default function LightBurnExportCard({
           </Button>
         )}
 
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={onDownloadFitmentPdf}
-          className="w-full bg-background/70 text-xs"
+        <MultiStateButton
+          fullWidth
+          state={
+            pdfExportAck
+              ? 'pdf-exported'
+              : fitsSinglePageLetter
+                ? 'pdf-letter'
+                : 'pdf-oversized'
+          }
+          feedback={pdfExportAck ? 'pop' : 'none'}
+          onClick={handlePdfClick}
+          pillClassName="h-8 rounded-md px-3 text-xs font-medium"
+          surfaceClassName={
+            pdfExportAck
+              ? 'border border-primary/50 bg-primary/15 text-foreground'
+              : 'border border-border-strong bg-background/70 text-foreground hover:border-neutral-500 hover:bg-surface-3'
+          }
+          announce={pdfExportAck ? '1:1 fitment proof PDF downloaded' : undefined}
+          icon={
+            pdfExportAck ? (
+              <Check className="size-3.5 text-primary" />
+            ) : (
+              <Printer className="size-3.5" />
+            )
+          }
         >
-          <Printer className="size-3.5" />
-          <span>
-            {fitsSinglePageLetter
+          {pdfExportAck
+            ? '1:1 Fitment Proof PDF Downloaded'
+            : fitsSinglePageLetter
               ? 'Download 1:1 Fitment Proof PDF (US Letter)'
               : 'Download 1:1 Fitment Proof PDF (Oversized Sheet)'}
-          </span>
-        </Button>
+        </MultiStateButton>
 
         {!fitsSinglePageLetter && (
           <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-amber-300">

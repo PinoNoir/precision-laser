@@ -58,7 +58,7 @@ export default function LayerMapPanel({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span
-                    className="size-2.5 shrink-0 rounded-full ring-1 ring-foreground/25"
+                    className="size-2.5 shrink-0 rounded-md ring-1 ring-foreground/25"
                     style={{ backgroundColor: swatch }}
                   />
                   <span className="truncate font-mono text-xs font-medium text-foreground">
@@ -87,7 +87,7 @@ export default function LayerMapPanel({
                   {OPERATIONS.map((op) => (
                     <SelectItem key={op} value={op} className="text-xs">
                       <span
-                        className="size-2 rounded-full ring-1 ring-foreground/20"
+                        className="size-2 rounded-md ring-1 ring-foreground/20"
                         style={{ backgroundColor: LIGHTBURN_COLORS[op] }}
                       />
                       {OPERATION_LABELS[op]}

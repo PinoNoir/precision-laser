@@ -6,7 +6,7 @@ import BrandLogoLink from './BrandLogoLink';
 
 export default function SiteHeader() {
   return (
-    <header className="border-b border-border bg-background/85 backdrop-blur">
+    <header className="border-b border-border bg-surface-1/90 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
         <div className="flex items-center gap-3">
           <BrandLogoLink />
